@@ -598,8 +598,12 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .settings-note strong, .settings-note span:not(.note-icon) { display: block; }
 .settings-note strong { color: var(--secondary); font-size: 10px; line-height: 14px; font-weight: 500; }
 .settings-note div > span { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 14px; }
-.app-status-panel, .app-about-panel { grid-column: 1 / -1; }
-.app-status-panel .settings-section-head, .app-about-panel .settings-section-head { margin-bottom: 14px; }
+.app-status-panel, .app-about-panel, .windows-loopback-panel { grid-column: 1 / -1; }
+.app-status-panel .settings-section-head, .app-about-panel .settings-section-head, .windows-loopback-panel .settings-section-head { margin-bottom: 14px; }
+.windows-loopback-steps { display: grid; gap: 6px; margin: 11px 0 0; padding-left: 25px; color: var(--secondary); font-size: 10px; line-height: 15px; }
+.windows-loopback-steps li { padding-left: 3px; }
+.windows-loopback-caution, .windows-loopback-footnote { margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 14px; }
+.windows-sound-settings-button { min-height: 32px; padding: 0 10px; margin-top: 11px; font-size: 10px; }
 .app-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .app-status-card { min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--control-bg); }
 .app-status-mark { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--secondary); background: var(--control-raised); }
