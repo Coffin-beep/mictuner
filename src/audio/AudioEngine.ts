@@ -1,0 +1,344 @@
+import {
+  DEFAULT_SETTINGS,
+  EMPTY_METER,
+  type AudioInputDevice,
+  type AudioMeterSnapshot,
+  type AudioOutputDevice,
+  type ProcessingSettings,
+} from './types'
+
+const dbToGain = (db: number) => Math.pow(10, db / 20)
+const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
+
+function readLevel(data: Float32Array) {
+  let squareSum = 0
+  let peak = 0
+  for (let i = 0; i < data.length; i += 1) {
+    const sample = data[i] ?? 0
+    squareSum += sample * sample
+    peak = Math.max(peak, Math.abs(sample))
+  }
+  const rms = Math.sqrt(squareSum / Math.max(1, data.length))
+  return { rmsDb: toDb(rms), peakDb: toDb(peak) }
+}
+
+export class AudioEngine {
+  private context: AudioContext | null = null
+  private stream: MediaStream | null = null
+  private source: MediaStreamAudioSourceNode | null = null
+  private inputGain: GainNode | null = null
+  private inputAnalyser: AnalyserNode | null = null
+  private outputAnalyser: AnalyserNode | null = null
+  private gate: GainNode | null = null
+  private lowCut: BiquadFilterNode | null = null
+  private lowEq: BiquadFilterNode | null = null
+  private bodyEq: BiquadFilterNode | null = null
+  private presenceEq: BiquadFilterNode | null = null
+  private airEq: BiquadFilterNode | null = null
+  private compressor: DynamicsCompressorNode | null = null
+  private outputGain: GainNode | null = null
+  private monitorGain: GainNode | null = null
+  private recordDestination: MediaStreamAudioDestinationNode | null = null
+  private recorder: MediaRecorder | null = null
+  private recordingParts: BlobPart[] = []
+  private tickId: number | null = null
+  private controls: ProcessingSettings = { ...DEFAULT_SETTINGS }
+  private gateOpen = true
+  private gateHoldUntil = 0
+  private meterListeners = new Set<(snapshot: AudioMeterSnapshot) => void>()
+  private waveformBuffer = new Float32Array(1000)
+  private waveformCursor = 0
+  private latestSnapshot: AudioMeterSnapshot = EMPTY_METER
+
+  get isConnected() {
+    return this.stream !== null && this.context !== null
+  }
+
+  get isRecording() {
+    return this.recorder?.state === 'recording'
+  }
+
+  get snapshot() {
+    return this.latestSnapshot
+  }
+
+  subscribe(listener: (snapshot: AudioMeterSnapshot) => void) {
+    this.meterListeners.add(listener)
+    listener(this.latestSnapshot)
+    return () => this.meterListeners.delete(listener)
+  }
+
+  async listInputDevices(): Promise<AudioInputDevice[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return []
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    return devices
+      .filter((device) => device.kind === 'audioinput')
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Микрофон ${index + 1}`,
+      }))
+  }
+
+  async listOutputDevices(): Promise<AudioOutputDevice[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return []
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    return devices
+      .filter((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default')
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Выходное устройство ${index + 1}`,
+      }))
+  }
+
+  async setOutputDevice(deviceId: string) {
+    if (!this.context) throw new Error('Сначала подключите микрофон')
+    const contextWithSink = this.context as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> }
+    if (!contextWithSink.setSinkId) {
+      throw new Error('Выбор выходного устройства не поддерживается этой версией приложения')
+    }
+    await contextWithSink.setSinkId(deviceId)
+  }
+
+  async connect(deviceId: string | undefined, settings: ProcessingSettings) {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Доступ к микрофону недоступен в этом окружении')
+    }
+
+    await this.disconnect()
+    const audio: MediaTrackConstraints = {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false })
+    const context = new AudioContext({ latencyHint: 'interactive' })
+    await context.resume()
+
+    const source = context.createMediaStreamSource(stream)
+    const inputGain = context.createGain()
+    const inputAnalyser = context.createAnalyser()
+    const gate = context.createGain()
+    const lowCut = context.createBiquadFilter()
+    const lowEq = context.createBiquadFilter()
+    const bodyEq = context.createBiquadFilter()
+    const presenceEq = context.createBiquadFilter()
+    const airEq = context.createBiquadFilter()
+    const compressor = context.createDynamicsCompressor()
+    const outputGain = context.createGain()
+    const outputAnalyser = context.createAnalyser()
+    const monitorGain = context.createGain()
+    const recordDestination = context.createMediaStreamDestination()
+
+    monitorGain.gain.value = 0
+    inputAnalyser.fftSize = 2048
+    inputAnalyser.smoothingTimeConstant = 0.18
+    outputAnalyser.fftSize = 1024
+    outputAnalyser.smoothingTimeConstant = 0.45
+
+    lowCut.type = 'highpass'
+    lowEq.type = 'lowshelf'
+    lowEq.frequency.value = 160
+    bodyEq.type = 'peaking'
+    bodyEq.frequency.value = 360
+    bodyEq.Q.value = 0.8
+    presenceEq.type = 'peaking'
+    presenceEq.frequency.value = 3200
+    presenceEq.Q.value = 0.9
+    airEq.type = 'highshelf'
+    airEq.frequency.value = 8500
+
+    source.connect(inputGain)
+    inputGain.connect(inputAnalyser)
+    inputGain.connect(gate)
+    gate.connect(lowCut)
+    lowCut.connect(lowEq)
+    lowEq.connect(bodyEq)
+    bodyEq.connect(presenceEq)
+    presenceEq.connect(airEq)
+    airEq.connect(compressor)
+    compressor.connect(outputGain)
+    outputGain.connect(outputAnalyser)
+    outputGain.connect(monitorGain)
+    monitorGain.connect(context.destination)
+    outputGain.connect(recordDestination)
+
+    this.context = context
+    this.stream = stream
+    this.source = source
+    this.inputGain = inputGain
+    this.inputAnalyser = inputAnalyser
+    this.outputAnalyser = outputAnalyser
+    this.gate = gate
+    this.lowCut = lowCut
+    this.lowEq = lowEq
+    this.bodyEq = bodyEq
+    this.presenceEq = presenceEq
+    this.airEq = airEq
+    this.compressor = compressor
+    this.outputGain = outputGain
+    this.monitorGain = monitorGain
+    this.recordDestination = recordDestination
+    this.controls = { ...settings }
+    this.gateOpen = true
+    this.waveformBuffer.fill(0)
+    this.waveformCursor = 0
+    this.applySettings(settings)
+    this.startMeterLoop()
+
+    return {
+      deviceId: stream.getAudioTracks()[0]?.getSettings().deviceId ?? deviceId ?? '',
+      label: stream.getAudioTracks()[0]?.label ?? 'Микрофон',
+    }
+  }
+
+  updateSettings(settings: ProcessingSettings) {
+    this.controls = { ...settings }
+    this.applySettings(settings)
+  }
+
+  setMonitoring(enabled: boolean) {
+    if (!this.monitorGain || !this.context) return
+    this.monitorGain.gain.setTargetAtTime(enabled ? 0.55 : 0, this.context.currentTime, 0.025)
+  }
+
+  startRecording() {
+    if (!this.recordDestination) throw new Error('Сначала подключите микрофон')
+    if (typeof MediaRecorder === 'undefined') throw new Error('Запись звука недоступна в этой версии')
+    if (this.isRecording) return
+
+    const preferredType = 'audio/webm;codecs=opus'
+    const options = MediaRecorder.isTypeSupported(preferredType) ? { mimeType: preferredType } : undefined
+    const recorder = new MediaRecorder(this.recordDestination.stream, options)
+    this.recordingParts = []
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) this.recordingParts.push(event.data)
+    }
+    recorder.start(200)
+    this.recorder = recorder
+  }
+
+  stopRecording(): Promise<Blob> {
+    const recorder = this.recorder
+    if (!recorder || recorder.state === 'inactive') {
+      return Promise.reject(new Error('Сейчас ничего не записывается'))
+    }
+
+    return new Promise((resolve, reject) => {
+      recorder.onerror = () => reject(new Error('Не удалось завершить запись'))
+      recorder.onstop = () => {
+        const blob = new Blob(this.recordingParts, { type: recorder.mimeType || 'audio/webm' })
+        this.recordingParts = []
+        this.recorder = null
+        resolve(blob)
+      }
+      recorder.stop()
+    })
+  }
+
+  async disconnect() {
+    if (this.tickId !== null) {
+      window.clearInterval(this.tickId)
+      this.tickId = null
+    }
+
+    if (this.recorder?.state === 'recording') {
+      this.recorder.ondataavailable = null
+      this.recorder.onstop = null
+      this.recorder.stop()
+    }
+    this.recorder = null
+    this.recordingParts = []
+
+    this.stream?.getTracks().forEach((track) => track.stop())
+    this.stream = null
+    this.source?.disconnect()
+    this.source = null
+    const audioContext = this.context
+    this.context = null
+    if (audioContext) await audioContext.close().catch(() => undefined)
+    this.inputGain = null
+    this.inputAnalyser = null
+    this.outputAnalyser = null
+    this.gate = null
+    this.lowCut = null
+    this.lowEq = null
+    this.bodyEq = null
+    this.presenceEq = null
+    this.airEq = null
+    this.compressor = null
+    this.outputGain = null
+    this.monitorGain = null
+    this.recordDestination = null
+    this.latestSnapshot = EMPTY_METER
+    this.meterListeners.forEach((listener) => listener(EMPTY_METER))
+  }
+
+  private applySettings(settings: ProcessingSettings) {
+    if (!this.context) return
+    const now = this.context.currentTime
+
+    if (this.inputGain) this.inputGain.gain.setTargetAtTime(dbToGain(settings.gainDb), now, 0.02)
+    if (this.lowCut) {
+      this.lowCut.type = settings.lowCutEnabled ? 'highpass' : 'allpass'
+      this.lowCut.frequency.setTargetAtTime(settings.lowCutHz, now, 0.025)
+    }
+    if (this.lowEq) this.lowEq.gain.setTargetAtTime(settings.eqEnabled ? settings.eqLow : 0, now, 0.025)
+    if (this.bodyEq) this.bodyEq.gain.setTargetAtTime(settings.eqEnabled ? settings.eqBody : 0, now, 0.025)
+    if (this.presenceEq) this.presenceEq.gain.setTargetAtTime(settings.eqEnabled ? settings.eqPresence : 0, now, 0.025)
+    if (this.airEq) this.airEq.gain.setTargetAtTime(settings.eqEnabled ? settings.eqAir : 0, now, 0.025)
+    if (this.compressor) {
+      this.compressor.threshold.setTargetAtTime(settings.compressorEnabled ? settings.compressorThresholdDb : 0, now, 0.025)
+      this.compressor.ratio.setTargetAtTime(settings.compressorEnabled ? settings.compressorRatio : 1, now, 0.025)
+      this.compressor.knee.setTargetAtTime(settings.compressorEnabled ? 12 : 0, now, 0.025)
+    }
+    if (!settings.gateEnabled && this.gate) {
+      this.gateOpen = true
+      this.gate.gain.setTargetAtTime(1, now, 0.02)
+    }
+  }
+
+  private startMeterLoop() {
+    if (!this.inputAnalyser || !this.outputAnalyser || !this.gate || !this.context) return
+    const inputData = new Float32Array(this.inputAnalyser.fftSize)
+    const outputData = new Float32Array(this.outputAnalyser.fftSize)
+
+    this.tickId = window.setInterval(() => {
+      if (!this.inputAnalyser || !this.outputAnalyser || !this.gate || !this.context) return
+      this.inputAnalyser.getFloatTimeDomainData(inputData)
+      this.outputAnalyser.getFloatTimeDomainData(outputData)
+      const inputLevel = readLevel(inputData)
+      const outputLevel = readLevel(outputData)
+      const nowMs = performance.now()
+      const threshold = this.controls.gateThresholdDb
+
+      if (!this.controls.gateEnabled) {
+        this.gateOpen = true
+      } else if (inputLevel.rmsDb > threshold) {
+        this.gateOpen = true
+        this.gateHoldUntil = nowMs + 140
+      } else if (nowMs > this.gateHoldUntil && inputLevel.rmsDb < threshold - 3) {
+        this.gateOpen = false
+      }
+
+      this.gate.gain.setTargetAtTime(this.gateOpen ? 1 : 0.0001, this.context.currentTime, this.gateOpen ? 0.008 : 0.045)
+
+      const pointCount = 20
+      for (let i = 0; i < pointCount; i += 1) {
+        const sampleIndex = Math.floor(i * inputData.length / pointCount)
+        this.waveformBuffer[this.waveformCursor] = inputData[sampleIndex] ?? 0
+        this.waveformCursor = (this.waveformCursor + 1) % this.waveformBuffer.length
+      }
+      const waveform = Array.from(this.waveformBuffer, (_sample, index) => this.waveformBuffer[(this.waveformCursor + index) % this.waveformBuffer.length] ?? 0)
+
+      const snapshot: AudioMeterSnapshot = {
+        waveform,
+        inputDb: inputLevel.rmsDb,
+        peakDb: inputLevel.peakDb,
+        outputDb: outputLevel.rmsDb,
+      }
+      this.latestSnapshot = snapshot
+      this.meterListeners.forEach((listener) => listener(snapshot))
+    }, 40)
+  }
+}
