@@ -598,8 +598,26 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .settings-note strong, .settings-note span:not(.note-icon) { display: block; }
 .settings-note strong { color: var(--secondary); font-size: 10px; line-height: 14px; font-weight: 500; }
 .settings-note div > span { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 14px; }
-.app-about-panel { grid-column: 1 / -1; }
-.app-about-panel .settings-section-head { margin-bottom: 14px; }
+.app-status-panel, .app-about-panel { grid-column: 1 / -1; }
+.app-status-panel .settings-section-head, .app-about-panel .settings-section-head { margin-bottom: 14px; }
+.app-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.app-status-card { min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--control-bg); }
+.app-status-mark { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--secondary); background: var(--control-raised); }
+.app-status-card.is-good .app-status-mark { color: var(--positive); border-color: rgba(var(--positive-rgb), 0.2); }
+.app-status-card.is-error .app-status-mark { color: var(--danger); border-color: rgba(var(--danger-rgb), 0.22); }
+.app-status-copy { min-width: 0; }
+.app-status-label { display: block; color: var(--muted); font-size: 9px; line-height: 13px; }
+.app-status-copy strong { display: block; margin-top: 4px; color: var(--text); font-size: 11px; line-height: 15px; font-weight: 500; }
+.app-status-copy p { margin-top: 4px; color: var(--secondary); font-size: 10px; line-height: 15px; }
+.app-status-copy small { display: block; margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 13px; }
+.update-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 99px; background: var(--slider-track); }
+.update-progress span { height: 100%; display: block; border-radius: inherit; background: var(--accent); transition: width 220ms ease; }
+.app-status-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.app-status-actions .button { min-height: 32px; padding: 0 10px; font-size: 10px; }
+.app-status-actions .button:disabled { opacity: 0.48; cursor: not-allowed; }
+.app-status-footnote { margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 14px; }
+.is-spinning { animation: status-spin 900ms linear infinite; }
+@keyframes status-spin { to { transform: rotate(360deg); } }
 .about-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 13px; }
 .about-table > div { min-height: 53px; display: flex; flex-direction: column; justify-content: center; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--control-bg); }
 .about-table span { color: var(--muted); font-size: 9px; line-height: 12px; }
