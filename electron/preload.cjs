@@ -4,4 +4,12 @@ contextBridge.exposeInMainWorld('mictuner', {
   platform: process.platform,
   version: ipcRenderer.sendSync('mictuner:version'),
   windowAction: (action) => ipcRenderer.send('mictuner:window', action),
+  getAppStatus: () => ipcRenderer.invoke('mictuner:status:get'),
+  refreshAppStatus: () => ipcRenderer.invoke('mictuner:status:refresh'),
+  openReleases: () => ipcRenderer.invoke('mictuner:releases:open'),
+  onAppStatus: (callback) => {
+    const listener = (_event, status) => callback(status)
+    ipcRenderer.on('mictuner:status:changed', listener)
+    return () => ipcRenderer.removeListener('mictuner:status:changed', listener)
+  },
 })

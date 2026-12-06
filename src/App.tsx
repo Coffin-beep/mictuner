@@ -8,11 +8,32 @@ import SettingsPage from './pages/SettingsPage'
 import StudioPage from './pages/StudioPage'
 import { BUILT_IN_PROFILES, readSavedProfiles, type Profile } from './profiles'
 import { readAppTheme, type AppTheme } from './theme'
+import type { AppStatusSnapshot } from './update/types'
 
 type AppView = 'studio' | 'profiles' | 'settings'
 type ToastState = { id: number; message: string; kind: 'success' | 'error' | 'info' }
 type SettingsHistory = { past: ProcessingSettings[]; future: ProcessingSettings[] }
 const HISTORY_LIMIT = 50
+
+function initialAppStatus(): AppStatusSnapshot {
+  const hasDesktopBridge = Boolean(window.mictuner)
+  return {
+    update: {
+      phase: hasDesktopBridge ? 'idle' : 'not-installed',
+      currentVersion: window.mictuner?.version ?? '1.0.0',
+      latestVersion: null,
+      progress: null,
+      checkedAt: null,
+      error: null,
+    },
+    repository: {
+      phase: hasDesktopBridge ? 'checking' : 'error',
+      latestRelease: null,
+      checkedAt: null,
+      error: hasDesktopBridge ? null : 'Проверка GitHub доступна только в настольном приложении.',
+    },
+  }
+}
 
 const copySettings = (settings: ProcessingSettings): ProcessingSettings => ({ ...settings })
 const areSettingsEqual = (left: ProcessingSettings, right: ProcessingSettings) =>
@@ -77,6 +98,8 @@ export default function App() {
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<AudioMeterSnapshot>(EMPTY_METER)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const [appStatus, setAppStatus] = useState<AppStatusSnapshot>(initialAppStatus)
+  const [statusRefreshing, setStatusRefreshing] = useState(false)
   const toastId = useRef(0)
   const recordingStartedAt = useRef(0)
   const allProfiles = useMemo(() => [...BUILT_IN_PROFILES, ...profiles], [profiles])
@@ -130,6 +153,38 @@ export default function App() {
       void engine.disconnect()
     }
   }, [engine, refreshDevices])
+
+  useEffect(() => {
+    const bridge = window.mictuner
+    if (!bridge) return
+
+    let active = true
+    const unsubscribe = bridge.onAppStatus((status) => {
+      if (active) setAppStatus(status)
+    })
+    void bridge.getAppStatus()
+      .then((status) => { if (active) setAppStatus(status) })
+      .catch(() => {
+        if (!active) return
+        setAppStatus((current) => ({
+          update: {
+            ...current.update,
+            phase: 'error',
+            error: 'Не удалось получить статус автообновления.',
+          },
+          repository: {
+            ...current.repository,
+            phase: 'error',
+            error: 'Не удалось получить статус GitHub. Нажмите «Проверить сейчас».',
+          },
+        }))
+      })
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [])
 
   useEffect(() => {
     try {
@@ -257,6 +312,35 @@ export default function App() {
     })
     setSelectedProfileId((current) => current === id ? 'custom' : current)
     showToast('Сохранённый профиль удалён', 'info')
+  }, [showToast])
+
+  const refreshSystemStatus = useCallback(async () => {
+    const bridge = window.mictuner
+    if (!bridge) return
+    setStatusRefreshing(true)
+    try {
+      setAppStatus(await bridge.refreshAppStatus())
+    } catch {
+      setAppStatus((current) => ({
+        update: {
+          ...current.update,
+          phase: 'error',
+          error: 'Не удалось проверить обновления. Повторите попытку позже.',
+        },
+        repository: {
+          ...current.repository,
+          phase: 'error',
+          error: 'Не удалось обновить статус. Проверьте интернет и повторите попытку.',
+        },
+      }))
+      showToast('Не удалось проверить обновления', 'error')
+    } finally {
+      setStatusRefreshing(false)
+    }
+  }, [showToast])
+
+  const openReleases = useCallback(() => {
+    void window.mictuner?.openReleases().catch(() => showToast('Не удалось открыть страницу релизов', 'error'))
   }, [showToast])
 
   const connectToDevice = useCallback(async (deviceId: string) => {
@@ -425,6 +509,10 @@ export default function App() {
       onSelectDevice={(id) => void selectDevice(id)}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
       onRefresh={() => void refreshDevices()}
+      appStatus={appStatus}
+      statusRefreshing={statusRefreshing}
+      onRefreshStatus={() => void refreshSystemStatus()}
+      onOpenReleases={openReleases}
     />
   )
 
