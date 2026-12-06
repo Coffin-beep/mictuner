@@ -11,6 +11,8 @@ declare global {
       getAppStatus: () => Promise<AppStatusSnapshot>
       refreshAppStatus: () => Promise<AppStatusSnapshot>
       openReleases: () => Promise<void>
+      openLatestInstaller: () => Promise<void>
+      installUpdate: () => Promise<void>
       openWindowsSoundSettings: () => Promise<void>
       onAppStatus: (callback: (status: AppStatusSnapshot) => void) => () => void
     }

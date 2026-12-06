@@ -21,6 +21,7 @@ export interface UpdateStatus {
 export interface PublishedRelease {
   tagName: string
   url: string
+  installerUrl: string | null
   publishedAt: string | null
   prerelease: boolean
 }
