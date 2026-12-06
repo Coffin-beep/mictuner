@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, CircleAlert, X } from 'lucide-react'
+import { AudioEngine, DEFAULT_SETTINGS, EMPTY_METER, type AudioInputDevice, type AudioMeterSnapshot, type ProcessingSettings } from './audio'
+import Sidebar from './components/Sidebar'
+import TitleBar from './components/TitleBar'
+import ProfilesPage from './pages/ProfilesPage'
+import SettingsPage from './pages/SettingsPage'
+import StudioPage from './pages/StudioPage'
+import { BUILT_IN_PROFILES, readSavedProfiles, type Profile } from './profiles'
+import { readAppTheme, type AppTheme } from './theme'
+
+type AppView = 'studio' | 'profiles' | 'settings'
+type ToastState = { id: number; message: string; kind: 'success' | 'error' | 'info' }
+type SettingsHistory = { past: ProcessingSettings[]; future: ProcessingSettings[] }
+const HISTORY_LIMIT = 50
+
+const copySettings = (settings: ProcessingSettings): ProcessingSettings => ({ ...settings })
+const areSettingsEqual = (left: ProcessingSettings, right: ProcessingSettings) =>
+  (Object.keys(left) as (keyof ProcessingSettings)[]).every((key) => left[key] === right[key])
+
+function readSettings(): ProcessingSettings {
+  try {
+    const saved = localStorage.getItem('mictuner.settings')
+    return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : { ...DEFAULT_SETTINGS }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+function readSelectedProfile() {
+  try {
+    const saved = localStorage.getItem('mictuner.selected-profile')
+    return saved || 'voice-clean'
+  } catch {
+    return 'voice-clean'
+  }
+}
+
+function audioErrorMessage(error: unknown) {
+  if (error instanceof DOMException) {
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'Нет разрешения на микрофон. Проверьте доступ в настройках системы.'
+    if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') return 'Не найдено доступное устройство ввода.'
+    if (error.name === 'NotReadableError' || error.name === 'TrackStartError') return 'Микрофон занят другим приложением или недоступен.'
+  }
+  return error instanceof Error ? error.message : 'Не удалось подключить микрофон'
+}
+
+export default function App() {
+  const engine = useMemo(() => new AudioEngine(), [])
+  const [view, setView] = useState<AppView>('studio')
+  const [settings, setSettings] = useState<ProcessingSettings>(readSettings)
+  const settingsRef = useRef(settings)
+  const [history, setHistory] = useState<SettingsHistory>({ past: [], future: [] })
+  const historyRef = useRef(history)
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null)
+  const [profiles, setProfiles] = useState<Profile[]>(readSavedProfiles)
+  const [selectedProfileId, setSelectedProfileId] = useState(readSelectedProfile)
+  const [theme, setTheme] = useState<AppTheme>(readAppTheme)
+  const [devices, setDevices] = useState<AudioInputDevice[]>([])
+  const [selectedDeviceId, setSelectedDeviceId] = useState('')
+  const [activeDeviceName, setActiveDeviceName] = useState('')
+  const [connected, setConnected] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [monitoring, setMonitoring] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [recordingSeconds, setRecordingSeconds] = useState(0)
+  const [recordingUrl, setRecordingUrl] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<AudioMeterSnapshot>(EMPTY_METER)
+  const [toast, setToast] = useState<ToastState | null>(null)
+  const toastId = useRef(0)
+  const recordingStartedAt = useRef(0)
+  const allProfiles = useMemo(() => [...BUILT_IN_PROFILES, ...profiles], [profiles])
+
+  const showToast = useCallback((message: string, kind: ToastState['kind'] = 'info') => {
+    const id = ++toastId.current
+    setToast({ id, message, kind })
+    window.setTimeout(() => setToast((current) => current?.id === id ? null : current), 3800)
+  }, [])
+
+  const commitSettings = useCallback((nextSettings: ProcessingSettings, actionKey?: string) => {
+    const currentSettings = settingsRef.current
+    if (areSettingsEqual(currentSettings, nextSettings)) return
+
+    const currentHistory = historyRef.current
+    const now = Date.now()
+    const previousEdit = lastEditRef.current
+    const coalesce = Boolean(actionKey && previousEdit?.key === actionKey && now - previousEdit.at < 700)
+    const updatedHistory: SettingsHistory = {
+      past: coalesce ? currentHistory.past : [...currentHistory.past, copySettings(currentSettings)].slice(-HISTORY_LIMIT),
+      future: [],
+    }
+    const updatedSettings = copySettings(nextSettings)
+
+    settingsRef.current = updatedSettings
+    historyRef.current = updatedHistory
+    lastEditRef.current = actionKey ? { key: actionKey, at: now } : null
+    setSettings(updatedSettings)
+    setHistory(updatedHistory)
+  }, [])
+
+  const refreshDevices = useCallback(async () => {
+    try {
+      const available = await engine.listInputDevices()
+      setDevices(available)
+      return available
+    } catch {
+      setDevices([])
+      return []
+    }
+  }, [engine])
+
+  useEffect(() => {
+    const unsubscribe = engine.subscribe(setSnapshot)
+    void refreshDevices()
+    const mediaDevices = navigator.mediaDevices
+    const onDeviceChange = () => { void refreshDevices() }
+    mediaDevices?.addEventListener?.('devicechange', onDeviceChange)
+    return () => {
+      unsubscribe()
+      mediaDevices?.removeEventListener?.('devicechange', onDeviceChange)
+      void engine.disconnect()
+    }
+  }, [engine, refreshDevices])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mictuner.settings', JSON.stringify(settings))
+      localStorage.setItem('mictuner.selected-profile', selectedProfileId)
+    } catch {
+      // Storage is optional; audio controls remain available for this session.
+    }
+    engine.updateSettings(settings)
+  }, [engine, settings, selectedProfileId])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark'
+    try { localStorage.setItem('mictuner.theme', theme) } catch { /* Theme still applies for this session. */ }
+  }, [theme])
+
+  useEffect(() => {
+    if (!recording) return
+    const timer = window.setInterval(() => {
+      setRecordingSeconds(Math.floor((Date.now() - recordingStartedAt.current) / 1000))
+    }, 250)
+    return () => window.clearInterval(timer)
+  }, [recording])
+
+  useEffect(() => {
+    return () => {
+      if (recordingUrl) URL.revokeObjectURL(recordingUrl)
+    }
+  }, [recordingUrl])
+
+  const updateSettings = useCallback((next: ProcessingSettings) => {
+    commitSettings(next)
+    setSelectedProfileId('custom')
+  }, [commitSettings])
+
+  const updateOneSetting = useCallback(<K extends keyof ProcessingSettings>(key: K, value: ProcessingSettings[K]) => {
+    commitSettings({ ...settingsRef.current, [key]: value }, `setting:${key}`)
+    setSelectedProfileId('custom')
+  }, [commitSettings])
+
+  const applyProfile = useCallback((profile: Profile) => {
+    commitSettings(profile.settings)
+    setSelectedProfileId(profile.id)
+    showToast(`Профиль «${profile.name}» применён`, 'success')
+  }, [commitSettings, showToast])
+
+  const undo = useCallback(() => {
+    const currentHistory = historyRef.current
+    const previous = currentHistory.past.at(-1)
+    if (!previous) return
+    const restored = copySettings(previous)
+    const updatedHistory: SettingsHistory = {
+      past: currentHistory.past.slice(0, -1),
+      future: [copySettings(settingsRef.current), ...currentHistory.future].slice(0, HISTORY_LIMIT),
+    }
+    settingsRef.current = restored
+    historyRef.current = updatedHistory
+    lastEditRef.current = null
+    setSettings(restored)
+    setHistory(updatedHistory)
+    const matchingProfile = allProfiles.find((profile) => areSettingsEqual(profile.settings, restored))
+    setSelectedProfileId(matchingProfile?.id ?? 'custom')
+  }, [allProfiles])
+
+  const redo = useCallback(() => {
+    const currentHistory = historyRef.current
+    const next = currentHistory.future[0]
+    if (!next) return
+    const restored = copySettings(next)
+    const updatedHistory: SettingsHistory = {
+      past: [...currentHistory.past, copySettings(settingsRef.current)].slice(-HISTORY_LIMIT),
+      future: currentHistory.future.slice(1),
+    }
+    settingsRef.current = restored
+    historyRef.current = updatedHistory
+    lastEditRef.current = null
+    setSettings(restored)
+    setHistory(updatedHistory)
+    const matchingProfile = allProfiles.find((profile) => areSettingsEqual(profile.settings, restored))
+    setSelectedProfileId(matchingProfile?.id ?? 'custom')
+  }, [allProfiles])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) return
+      const target = event.target
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'range') || (target instanceof HTMLElement && target.isContentEditable)) return
+      const key = event.key.toLowerCase()
+      if (key === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) redo()
+        else undo()
+      } else if (key === 'y') {
+        event.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [redo, undo])
+
+  const saveProfile = useCallback((name: string) => {
+    const profile: Profile = {
+      id: `saved-${Date.now()}`,
+      name,
+      description: 'Сохранённые параметры сигнальной цепи',
+      settings: { ...settings },
+      custom: true,
+    }
+    setProfiles((current) => {
+      const updated = [...current, profile]
+      try { localStorage.setItem('mictuner.profiles', JSON.stringify(updated)) } catch { /* Session copy remains in state. */ }
+      return updated
+    })
+    setSelectedProfileId(profile.id)
+    showToast(`Профиль «${name}» сохранён`, 'success')
+  }, [settings, showToast])
+
+  const deleteProfile = useCallback((id: string) => {
+    setProfiles((current) => {
+      const updated = current.filter((profile) => profile.id !== id)
+      try { localStorage.setItem('mictuner.profiles', JSON.stringify(updated)) } catch { /* Session copy remains in state. */ }
+      return updated
+    })
+    setSelectedProfileId((current) => current === id ? 'custom' : current)
+    showToast('Сохранённый профиль удалён', 'info')
+  }, [showToast])
+
+  const connectToDevice = useCallback(async (deviceId: string) => {
+    if (connecting) return
+    setConnecting(true)
+    try {
+      const result = await engine.connect(deviceId || undefined, settings)
+      setConnected(true)
+      setActiveDeviceName(result.label)
+      if (result.deviceId) setSelectedDeviceId(result.deviceId)
+      const refreshed = await refreshDevices()
+      if (result.deviceId && !refreshed.some((device) => device.deviceId === result.deviceId)) {
+        setDevices((current) => [{ deviceId: result.deviceId, label: result.label }, ...current])
+      }
+      showToast(`${result.label} подключён`, 'success')
+    } catch (error) {
+      setConnected(false)
+      setMonitoring(false)
+      setActiveDeviceName('')
+      showToast(audioErrorMessage(error), 'error')
+    } finally {
+      setConnecting(false)
+    }
+  }, [connecting, engine, refreshDevices, settings, showToast])
+
+  const toggleConnection = useCallback(async () => {
+    if (connecting) return
+    if (connected) {
+      if (engine.isRecording) {
+        try {
+          const blob = await engine.stopRecording()
+          setRecordingUrl(URL.createObjectURL(blob))
+        } catch {
+          // The microphone will still disconnect if the test recording did not finalize.
+        }
+        setRecording(false)
+        setRecordingSeconds(0)
+      }
+      await engine.disconnect()
+      setConnected(false)
+      setMonitoring(false)
+      setActiveDeviceName('')
+      showToast('Микрофон отключён', 'info')
+      return
+    }
+    await connectToDevice(selectedDeviceId)
+  }, [connected, connecting, connectToDevice, engine, selectedDeviceId, showToast])
+
+  const selectDevice = useCallback(async (deviceId: string) => {
+    setSelectedDeviceId(deviceId)
+    if (!connected) return
+    if (engine.isRecording) {
+      showToast('Сначала остановите тестовую запись', 'info')
+      return
+    }
+    await connectToDevice(deviceId)
+  }, [connected, connectToDevice, engine, showToast])
+
+  const setMonitoringState = useCallback((enabled: boolean) => {
+    setMonitoring(enabled)
+    engine.setMonitoring(enabled)
+  }, [engine])
+
+  const toggleRecording = useCallback(async () => {
+    if (!connected) {
+      showToast('Сначала подключите микрофон', 'info')
+      return
+    }
+    if (recording) {
+      try {
+        const blob = await engine.stopRecording()
+        setRecordingUrl(URL.createObjectURL(blob))
+        setRecording(false)
+        setRecordingSeconds(0)
+        showToast('Тестовая запись готова', 'success')
+      } catch (error) {
+        setRecording(false)
+        showToast(audioErrorMessage(error), 'error')
+      }
+      return
+    }
+    try {
+      if (recordingUrl) {
+        URL.revokeObjectURL(recordingUrl)
+        setRecordingUrl(null)
+      }
+      engine.startRecording()
+      recordingStartedAt.current = Date.now()
+      setRecordingSeconds(0)
+      setRecording(true)
+      showToast('Запись теста началась', 'info')
+    } catch (error) {
+      showToast(audioErrorMessage(error), 'error')
+    }
+  }, [connected, engine, recording, recordingUrl, showToast])
+
+  const clearRecording = useCallback(() => setRecordingUrl(null), [])
+
+  const content = view === 'studio' ? (
+    <StudioPage
+      settings={settings}
+      onSettingsChange={updateSettings}
+      onSettingChange={updateOneSetting}
+      profiles={allProfiles}
+      selectedProfileId={selectedProfileId}
+      onApplyProfile={applyProfile}
+      onSaveProfile={saveProfile}
+      canUndo={history.past.length > 0}
+      canRedo={history.future.length > 0}
+      onUndo={undo}
+      onRedo={redo}
+      devices={devices}
+      selectedDeviceId={selectedDeviceId}
+      onSelectDevice={selectDevice}
+      connected={connected}
+      connecting={connecting}
+      activeDeviceName={activeDeviceName}
+      onConnectionToggle={() => void toggleConnection()}
+      monitoring={monitoring}
+      onMonitoringChange={setMonitoringState}
+      recording={recording}
+      recordingSeconds={recordingSeconds}
+      recordingUrl={recordingUrl}
+      onRecordingToggle={() => void toggleRecording()}
+      onRecordingClear={clearRecording}
+      snapshot={snapshot}
+    />
+  ) : view === 'profiles' ? (
+    <ProfilesPage profiles={allProfiles} selectedId={selectedProfileId} onApply={applyProfile} onDelete={deleteProfile} />
+  ) : (
+    <SettingsPage
+      devices={devices}
+      selectedDeviceId={selectedDeviceId}
+      connected={connected}
+      activeDeviceName={activeDeviceName}
+      theme={theme}
+      onThemeChange={setTheme}
+      onSelectDevice={(id) => void selectDevice(id)}
+      onRefresh={() => void refreshDevices()}
+    />
+  )
+
+  return (
+    <div className="app-frame">
+      <TitleBar />
+      <div className="app-body">
+        <Sidebar view={view} onNavigate={setView} connected={connected} activeDeviceName={activeDeviceName} />
+        <main className="workspace">{content}</main>
+      </div>
+      {toast && (
+        <div className={`toast toast-${toast.kind}`} role="status" key={toast.id}>
+          <span className="toast-icon">{toast.kind === 'error' ? <CircleAlert size={16} /> : <Check size={16} />}</span>
+          <span>{toast.message}</span>
+          <button onClick={() => setToast(null)} aria-label="Закрыть уведомление"><X size={14} /></button>
+        </div>
+      )}
+    </div>
+  )
+}
