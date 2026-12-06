@@ -1,15 +1,19 @@
-import { AlertCircle, AudioLines, Check, ChevronDown, Headphones, Info, Palette, RefreshCw } from 'lucide-react'
-import type { AudioInputDevice } from '../audio/types'
+import { AlertCircle, AudioLines, Check, Headphones, Info, Palette, RefreshCw, Volume2 } from 'lucide-react'
+import type { AudioInputDevice, AudioOutputDevice } from '../audio/types'
+import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import { APP_THEMES, type AppTheme } from '../theme'
 
 interface SettingsPageProps {
   devices: AudioInputDevice[]
+  outputDevices: AudioOutputDevice[]
   selectedDeviceId: string
+  selectedOutputDeviceId: string
   connected: boolean
   activeDeviceName: string
   theme: AppTheme
   onThemeChange: (theme: AppTheme) => void
   onSelectDevice: (deviceId: string) => void
+  onSelectOutputDevice: (deviceId: string) => void
   onRefresh: () => void
 }
 
@@ -21,14 +25,14 @@ const platformName = () => {
   return 'Предварительный просмотр'
 }
 
-export default function SettingsPage({ devices, selectedDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onRefresh }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh }: SettingsPageProps) {
   return (
     <div className="page-shell subpage">
       <div className="page-heading">
         <div>
           <div className="breadcrumb">MicTune <span>/</span> Настройки</div>
           <h1>Настройки</h1>
-          <p className="page-description">Устройства и поведение звуковой цепи</p>
+          <p className="page-description">Устройства ввода и вывода обработанного сигнала</p>
         </div>
       </div>
 
@@ -39,18 +43,51 @@ export default function SettingsPage({ devices, selectedDeviceId, connected, act
             <div><h2>Входное устройство</h2><p>Источник, с которого MicTune получает звук</p></div>
           </div>
           <label className="field-label" htmlFor="settings-input">Микрофон</label>
-          <div className="select-wrap settings-device-select">
-            <select id="settings-input" value={selectedDeviceId} onChange={(event) => onSelectDevice(event.currentTarget.value)}>
-              <option value="">Системный микрофон</option>
-              {devices.map((device, index) => <option key={device.deviceId || `input-${index}`} value={device.deviceId}>{device.label}</option>)}
-            </select>
-            <ChevronDown size={15} />
-          </div>
+          <Dropdown
+            id="settings-input"
+            className="settings-device-select"
+            value={selectedDeviceId}
+            ariaLabel="Микрофон"
+            onChange={onSelectDevice}
+            options={[
+              { value: '', label: 'Системный микрофон', description: 'Устройство ввода по умолчанию' },
+              ...devices.filter((device) => device.deviceId).map((device): DropdownOption => ({
+                value: device.deviceId,
+                label: device.label,
+                description: 'Доступное устройство ввода',
+              })),
+            ]}
+          />
           <div className="setting-inline-row">
             <span className={`status-dot ${connected ? 'is-on' : ''}`} />
             <span>{connected ? `Подключён: ${activeDeviceName}` : 'Подключение запрашивается при запуске студии'}</span>
           </div>
           <button className="button button-secondary refresh-button" onClick={onRefresh}><RefreshCw size={15} /> Обновить список устройств</button>
+        </section>
+
+        <section className="panel settings-panel">
+          <div className="settings-section-head">
+            <span className="settings-section-icon"><Volume2 size={17} /></span>
+            <div><h2>Выходное устройство</h2><p>Куда направлять обработанный голос</p></div>
+          </div>
+          <Dropdown
+            className="settings-device-select"
+            value={selectedOutputDeviceId}
+            ariaLabel="Устройство вывода обработанного звука"
+            onChange={onSelectOutputDevice}
+            options={[
+              { value: '', label: 'Системный выход', description: 'Обычные динамики или наушники' },
+              ...outputDevices.map((device): DropdownOption => ({
+                value: device.deviceId,
+                label: device.label,
+                description: 'Можно выбрать виртуальный аудиокабель',
+              })),
+            ]}
+          />
+          <div className="settings-note info-note">
+            <span className="note-icon"><Info size={15} /></span>
+            <div><strong>Передача в Discord и другие приложения</strong><span>Установите виртуальный аудиокабель, выберите его здесь, включите «Прослушивание» в студии, а в Discord выберите кабель как микрофон. Если кабеля нет в списке, подключите микрофон и обновите устройства.</span></div>
+          </div>
         </section>
 
         <section className="panel settings-panel">
@@ -100,13 +137,13 @@ export default function SettingsPage({ devices, selectedDeviceId, connected, act
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '0.1.0'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.0.0'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Обработанный сигнал остаётся в MicTune</strong><span>Для передачи эффекта в другие приложения понадобится виртуальный аудиовход</span></div>
+            <div><strong>Выход MicTune можно направить в другие приложения</strong><span>Discord и похожие приложения принимают звук через виртуальное аудиоустройство, которое нужно установить отдельно</span></div>
           </div>
         </section>
       </div>

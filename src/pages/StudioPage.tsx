@@ -2,7 +2,6 @@ import { useMemo, useState, type FormEvent } from 'react'
 import {
   Activity,
   Check,
-  ChevronDown,
   CircleHelp,
   Headphones,
   Mic2,
@@ -17,6 +16,7 @@ import {
 import type { AudioInputDevice, AudioMeterSnapshot, ProcessingSettings } from '../audio/types'
 import { DEFAULT_SETTINGS } from '../audio/types'
 import { formatDb, LevelMeter, RangeControl, Toggle, WaveformCanvas } from '../components/Controls'
+import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import type { Profile } from '../profiles'
 
 interface StudioPageProps {
@@ -138,14 +138,21 @@ export default function StudioPage({
               <span className="card-icon"><Activity size={17} /></span>
               <div><h2>Входной сигнал</h2><p>{connected ? activeDeviceName || 'Вход активен' : 'Подключите микрофон, чтобы начать'}</p></div>
             </div>
-            <label className="select-wrap device-select" aria-label="Выбрать микрофон">
-              <Mic2 size={15} />
-              <select value={selectedDeviceId} onChange={(event) => onSelectDevice(event.currentTarget.value)}>
-                <option value="">Системный микрофон</option>
-                {devices.map((device, index) => <option key={device.deviceId || `device-${index}`} value={device.deviceId}>{device.label}</option>)}
-              </select>
-              <ChevronDown size={14} />
-            </label>
+            <Dropdown
+              className="device-select"
+              value={selectedDeviceId}
+              ariaLabel="Выбрать микрофон"
+              leadingIcon={<Mic2 size={15} />}
+              onChange={onSelectDevice}
+              options={[
+                { value: '', label: 'Системный микрофон', description: 'Устройство ввода по умолчанию' },
+                ...devices.filter((device) => device.deviceId).map((device): DropdownOption => ({
+                  value: device.deviceId,
+                  label: device.label,
+                  description: 'Доступное устройство ввода',
+                })),
+              ]}
+            />
           </div>
           <div className="signal-chart-wrap">
             <div className="signal-db-scale" aria-hidden="true"><span>0</span><span>−12</span><span>−24</span><span>−48</span></div>
@@ -197,17 +204,24 @@ export default function StudioPage({
       <div className="processing-section-head">
         <div><h2>Цепочка обработки</h2><p>Изменения применяются сразу к мониторингу и тестовой записи</p></div>
         <div className="processing-actions">
-          <label className="select-wrap preset-select" aria-label="Выбрать профиль обработки">
-            <span>Профиль</span>
-            <select value={selectedProfileId} onChange={(event) => {
-              const profile = profiles.find((item) => item.id === event.currentTarget.value)
+          <Dropdown
+            className="preset-select"
+            value={selectedProfileId}
+            ariaLabel="Выбрать профиль обработки"
+            prefixLabel="Профиль"
+            onChange={(profileId) => {
+              const profile = profiles.find((item) => item.id === profileId)
               if (profile) onApplyProfile(profile)
-            }}>
-              <option value="custom">Свои настройки</option>
-              {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
-            </select>
-            <ChevronDown size={14} />
-          </label>
+            }}
+            options={[
+              { value: 'custom', label: 'Свои настройки', description: 'Текущие параметры обработки' },
+              ...profiles.map((profile): DropdownOption => ({
+                value: profile.id,
+                label: profile.name,
+                description: profile.description,
+              })),
+            ]}
+          />
           <button className="button button-secondary save-profile-button" onClick={() => setSaveDialogOpen(true)}><Save size={15} /> Сохранить профиль</button>
           <button className="icon-button history-button" onClick={onUndo} disabled={!canUndo} title="Отменить последнее изменение · Ctrl/Cmd+Z" aria-label="Отменить последнее изменение"><Undo2 size={15} /></button>
           <button className="icon-button history-button" onClick={onRedo} disabled={!canRedo} title="Повторить изменение · Ctrl/Cmd+Shift+Z" aria-label="Повторить изменение"><Redo2 size={15} /></button>

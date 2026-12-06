@@ -19,6 +19,11 @@ export interface AudioInputDevice {
   label: string
 }
 
+export interface AudioOutputDevice {
+  deviceId: string
+  label: string
+}
+
 export interface AudioMeterSnapshot {
   waveform: number[]
   inputDb: number

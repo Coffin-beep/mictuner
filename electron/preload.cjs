@@ -2,6 +2,6 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('mictuner', {
   platform: process.platform,
-  version: process.env.npm_package_version || '0.1.0',
+  version: ipcRenderer.sendSync('mictuner:version'),
   windowAction: (action) => ipcRenderer.send('mictuner:window', action),
 })

@@ -3,6 +3,7 @@ import {
   EMPTY_METER,
   type AudioInputDevice,
   type AudioMeterSnapshot,
+  type AudioOutputDevice,
   type ProcessingSettings,
 } from './types'
 
@@ -76,6 +77,26 @@ export class AudioEngine {
         deviceId: device.deviceId,
         label: device.label || `Микрофон ${index + 1}`,
       }))
+  }
+
+  async listOutputDevices(): Promise<AudioOutputDevice[]> {
+    if (!navigator.mediaDevices?.enumerateDevices) return []
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    return devices
+      .filter((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default')
+      .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Выходное устройство ${index + 1}`,
+      }))
+  }
+
+  async setOutputDevice(deviceId: string) {
+    if (!this.context) throw new Error('Сначала подключите микрофон')
+    const contextWithSink = this.context as AudioContext & { setSinkId?: (sinkId: string) => Promise<void> }
+    if (!contextWithSink.setSinkId) {
+      throw new Error('Выбор выходного устройства не поддерживается этой версией приложения')
+    }
+    await contextWithSink.setSinkId(deviceId)
   }
 
   async connect(deviceId: string | undefined, settings: ProcessingSettings) {

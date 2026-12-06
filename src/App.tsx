@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, X } from 'lucide-react'
-import { AudioEngine, DEFAULT_SETTINGS, EMPTY_METER, type AudioInputDevice, type AudioMeterSnapshot, type ProcessingSettings } from './audio'
+import { AudioEngine, DEFAULT_SETTINGS, EMPTY_METER, type AudioInputDevice, type AudioMeterSnapshot, type AudioOutputDevice, type ProcessingSettings } from './audio'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
 import ProfilesPage from './pages/ProfilesPage'
@@ -36,6 +36,14 @@ function readSelectedProfile() {
   }
 }
 
+function readSelectedOutputDevice() {
+  try {
+    return localStorage.getItem('mictuner.output-device') || ''
+  } catch {
+    return ''
+  }
+}
+
 function audioErrorMessage(error: unknown) {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'Нет разрешения на микрофон. Проверьте доступ в настройках системы.'
@@ -57,7 +65,9 @@ export default function App() {
   const [selectedProfileId, setSelectedProfileId] = useState(readSelectedProfile)
   const [theme, setTheme] = useState<AppTheme>(readAppTheme)
   const [devices, setDevices] = useState<AudioInputDevice[]>([])
+  const [outputDevices, setOutputDevices] = useState<AudioOutputDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
+  const [selectedOutputDeviceId, setSelectedOutputDeviceId] = useState(readSelectedOutputDevice)
   const [activeDeviceName, setActiveDeviceName] = useState('')
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -99,14 +109,13 @@ export default function App() {
   }, [])
 
   const refreshDevices = useCallback(async () => {
-    try {
-      const available = await engine.listInputDevices()
-      setDevices(available)
-      return available
-    } catch {
-      setDevices([])
-      return []
-    }
+    const [availableInputs, availableOutputs] = await Promise.all([
+      engine.listInputDevices().catch(() => []),
+      engine.listOutputDevices().catch(() => []),
+    ])
+    setDevices(availableInputs)
+    setOutputDevices(availableOutputs)
+    return availableInputs
   }, [engine])
 
   useEffect(() => {
@@ -255,6 +264,16 @@ export default function App() {
     setConnecting(true)
     try {
       const result = await engine.connect(deviceId || undefined, settings)
+      let outputRoutingError = ''
+      if (selectedOutputDeviceId) {
+        try {
+          await engine.setOutputDevice(selectedOutputDeviceId)
+        } catch (error) {
+          outputRoutingError = error instanceof Error ? error.message : 'Не удалось выбрать выходное устройство'
+          setSelectedOutputDeviceId('')
+          try { localStorage.setItem('mictuner.output-device', '') } catch { /* Keep routing available for this session. */ }
+        }
+      }
       setConnected(true)
       setActiveDeviceName(result.label)
       if (result.deviceId) setSelectedDeviceId(result.deviceId)
@@ -262,7 +281,7 @@ export default function App() {
       if (result.deviceId && !refreshed.some((device) => device.deviceId === result.deviceId)) {
         setDevices((current) => [{ deviceId: result.deviceId, label: result.label }, ...current])
       }
-      showToast(`${result.label} подключён`, 'success')
+      showToast(outputRoutingError || `${result.label} подключён`, outputRoutingError ? 'error' : 'success')
     } catch (error) {
       setConnected(false)
       setMonitoring(false)
@@ -271,7 +290,7 @@ export default function App() {
     } finally {
       setConnecting(false)
     }
-  }, [connecting, engine, refreshDevices, settings, showToast])
+  }, [connecting, engine, refreshDevices, selectedOutputDeviceId, settings, showToast])
 
   const toggleConnection = useCallback(async () => {
     if (connecting) return
@@ -305,6 +324,22 @@ export default function App() {
     }
     await connectToDevice(deviceId)
   }, [connected, connectToDevice, engine, showToast])
+
+  const selectOutputDevice = useCallback(async (deviceId: string) => {
+    const wasConnected = engine.isConnected
+    try {
+      if (wasConnected) await engine.setOutputDevice(deviceId)
+      setSelectedOutputDeviceId(deviceId)
+      try { localStorage.setItem('mictuner.output-device', deviceId) } catch { /* Device selection remains active for this session. */ }
+      const label = outputDevices.find((device) => device.deviceId === deviceId)?.label ?? 'Системный выход'
+      showToast(
+        wasConnected ? `Выходной сигнал направлен: ${label}` : `Выход «${label}» будет применён после подключения микрофона`,
+        wasConnected ? 'success' : 'info',
+      )
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Не удалось выбрать выходное устройство', 'error')
+    }
+  }, [engine, outputDevices, showToast])
 
   const setMonitoringState = useCallback((enabled: boolean) => {
     setMonitoring(enabled)
@@ -380,12 +415,15 @@ export default function App() {
   ) : (
     <SettingsPage
       devices={devices}
+      outputDevices={outputDevices}
       selectedDeviceId={selectedDeviceId}
+      selectedOutputDeviceId={selectedOutputDeviceId}
       connected={connected}
       activeDeviceName={activeDeviceName}
       theme={theme}
       onThemeChange={setTheme}
       onSelectDevice={(id) => void selectDevice(id)}
+      onSelectOutputDevice={(id) => void selectOutputDevice(id)}
       onRefresh={() => void refreshDevices()}
     />
   )

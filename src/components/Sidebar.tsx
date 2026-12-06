@@ -56,7 +56,7 @@ export default function Sidebar({ view, onNavigate, connected, activeDeviceName 
 
       <div className="sidebar-footnote">
         <span className="footnote-line"><span>Движок</span><span>Web Audio</span></span>
-        <span className="footnote-line"><span>Версия</span><span>{window.mictuner?.version ?? '0.1.0'}</span></span>
+        <span className="footnote-line"><span>Версия</span><span>{window.mictuner?.version ?? '1.0.0'}</span></span>
       </div>
     </aside>
   )
