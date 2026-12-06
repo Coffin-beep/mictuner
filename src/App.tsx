@@ -93,6 +93,7 @@ export default function App() {
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [monitoring, setMonitoring] = useState(false)
+  const [processingBypassed, setProcessingBypassed] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null)
@@ -442,6 +443,11 @@ export default function App() {
     engine.setMonitoring(enabled)
   }, [engine])
 
+  const setProcessingBypassState = useCallback((enabled: boolean) => {
+    setProcessingBypassed(enabled)
+    engine.setBypass(enabled)
+  }, [engine])
+
   const toggleRecording = useCallback(async () => {
     if (!connected) {
       showToast('Сначала подключите микрофон', 'info')
@@ -499,6 +505,8 @@ export default function App() {
       onConnectionToggle={() => void toggleConnection()}
       monitoring={monitoring}
       onMonitoringChange={setMonitoringState}
+      processingBypassed={processingBypassed}
+      onProcessingBypassChange={setProcessingBypassState}
       recording={recording}
       recordingSeconds={recordingSeconds}
       recordingUrl={recordingUrl}
