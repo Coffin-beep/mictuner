@@ -20,7 +20,10 @@ interface SettingsPageProps {
   statusRefreshing: boolean
   onRefreshStatus: () => void
   onOpenReleases: () => void
+  onOpenWindowsSoundSettings: () => void
 }
+
+const WINDOWS_SYSTEM_MIX_INPUT = /(stereo[\s_-]*mix|what\s+u\s+hear|wave[\s_-]*out[\s_-]*mix|стерео[\s_-]*микшер|стереомикшер|mixage\s+st[ée]r[ée]o)/i
 
 const platformName = () => {
   const platform = window.mictuner?.platform
@@ -88,7 +91,9 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onOpenWindowsSoundSettings }: SettingsPageProps) {
+  const isWindows = window.mictuner?.platform === 'win32'
+  const systemMixInputs = devices.filter((device) => WINDOWS_SYSTEM_MIX_INPUT.test(device.label))
   const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking'
   const updateTone = appStatus.update.phase === 'error' ? 'is-error' : ['up-to-date', 'downloaded'].includes(appStatus.update.phase) ? 'is-good' : 'is-neutral'
   const updateMark = appStatus.update.phase === 'error'
@@ -162,9 +167,54 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           />
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Передача в Discord и другие приложения</strong><span>Установите виртуальный аудиокабель, выберите его здесь, включите «Прослушивание» в студии, а в Discord выберите кабель как микрофон. Если кабеля нет в списке, подключите микрофон и обновите устройства.</span></div>
+            <div><strong>Передача в Discord и другие приложения</strong><span>{isWindows ? 'В Windows сначала попробуйте Stereo Mix в инструкции ниже. Если его нет или нужен отдельный аудиоканал, потребуется виртуальный аудиодрайвер.' : 'Установите виртуальный аудиокабель, выберите его здесь, включите «Прослушивание» в студии, а в Discord выберите кабель как микрофон. Если кабеля нет в списке, подключите микрофон и обновите устройства.'}</span></div>
           </div>
         </section>
+
+        {isWindows && (
+          <section className="panel settings-panel windows-loopback-panel">
+            <div className="settings-section-head">
+              <span className="settings-section-icon"><Headphones size={17} /></span>
+              <div><h2>Discord без отдельной программы</h2><p>Проверяем встроенный в драйвер Windows микшер записи</p></div>
+            </div>
+            {systemMixInputs.length > 0 ? (
+              <div className="settings-note positive-note">
+                <span className="note-icon"><Check size={15} /></span>
+                <div>
+                  <strong>Встроенный микшер найден</strong>
+                  <span>Устройство ввода: {systemMixInputs.map((device) => device.label).join(', ')}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="settings-note warning-note">
+                <span className="note-icon"><AlertCircle size={15} /></span>
+                <div>
+                  <strong>Встроенный микшер не найден</strong>
+                  <span>На некоторых звуковых картах есть Stereo Mix («Стерео микшер»). Он позволяет Discord захватывать воспроизводимый звук без отдельной программы.</span>
+                </div>
+              </div>
+            )}
+            <ol className="windows-loopback-steps">
+              {systemMixInputs.length > 0 ? (
+                <>
+                  <li>В MicTune включите «Прослушивание» и направьте звук на выход, связанный с этим микшером.</li>
+                  <li>В Discord откройте «Голос и видео» и выберите найденный микшер как устройство ввода.</li>
+                </>
+              ) : (
+                <>
+                  <li>Откройте параметры звука Windows и перейдите в «Дополнительные параметры звука» → «Запись».</li>
+                  <li>В контекстном меню списка включите показ отключённых устройств, затем включите Stereo Mix, если он есть.</li>
+                  <li>Вернитесь сюда и нажмите «Обновить список устройств» в секции входа.</li>
+                </>
+              )}
+            </ol>
+            <p className="windows-loopback-caution">Stereo Mix захватывает весь звук с выбранного выхода Windows, включая уведомления и звук собеседника. Чтобы не отправлять его обратно в Discord, выберите для воспроизведения Discord отдельное устройство; наушники предотвращают только акустическое эхо.</p>
+            <button type="button" className="button button-secondary windows-sound-settings-button" onClick={onOpenWindowsSoundSettings}>
+              <ExternalLink size={14} /> Открыть параметры звука Windows
+            </button>
+            <p className="windows-loopback-footnote">Stereo Mix зависит от драйвера звуковой карты и есть не на каждом компьютере. Если его нет, для отдельного виртуального микрофона потребуется подписанный Windows-драйвер.</p>
+          </section>
+        )}
 
         <section className="panel settings-panel">
           <div className="settings-section-head">

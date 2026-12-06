@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('mictuner', {
   getAppStatus: () => ipcRenderer.invoke('mictuner:status:get'),
   refreshAppStatus: () => ipcRenderer.invoke('mictuner:status:refresh'),
   openReleases: () => ipcRenderer.invoke('mictuner:releases:open'),
+  openWindowsSoundSettings: () => ipcRenderer.invoke('mictuner:windows:open-sound-settings'),
   onAppStatus: (callback) => {
     const listener = (_event, status) => callback(status)
     ipcRenderer.on('mictuner:status:changed', listener)

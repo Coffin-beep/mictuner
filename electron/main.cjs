@@ -336,6 +336,10 @@ app.whenReady().then(() => {
   ipcMain.handle('mictuner:status:get', () => getAppStatus())
   ipcMain.handle('mictuner:status:refresh', () => refreshAppStatus(true))
   ipcMain.handle('mictuner:releases:open', () => shell.openExternal(RELEASES_PAGE_URL))
+  ipcMain.handle('mictuner:windows:open-sound-settings', () => {
+    if (process.platform !== 'win32') throw new Error('Windows sound settings are only available on Windows')
+    return shell.openExternal('ms-settings:sound')
+  })
 
   ipcMain.on('mictuner:window', (event, action) => {
     const window = BrowserWindow.fromWebContents(event.sender)

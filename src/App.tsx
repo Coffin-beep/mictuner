@@ -343,6 +343,10 @@ export default function App() {
     void window.mictuner?.openReleases().catch(() => showToast('Не удалось открыть страницу релизов', 'error'))
   }, [showToast])
 
+  const openWindowsSoundSettings = useCallback(() => {
+    void window.mictuner?.openWindowsSoundSettings().catch(() => showToast('Не удалось открыть параметры звука Windows', 'error'))
+  }, [showToast])
+
   const connectToDevice = useCallback(async (deviceId: string) => {
     if (connecting) return
     setConnecting(true)
@@ -513,6 +517,7 @@ export default function App() {
       statusRefreshing={statusRefreshing}
       onRefreshStatus={() => void refreshSystemStatus()}
       onOpenReleases={openReleases}
+      onOpenWindowsSoundSettings={openWindowsSoundSettings}
     />
   )
 
