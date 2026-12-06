@@ -1,4 +1,4 @@
-import { AlertCircle, AudioLines, Check, ExternalLink, Headphones, Info, Palette, RefreshCw, Volume2 } from 'lucide-react'
+import { AlertCircle, AudioLines, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, Volume2 } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice } from '../audio/types'
 import type { AppStatusSnapshot, RepositoryStatus, UpdateStatus } from '../update/types'
 import Dropdown, { type DropdownOption } from '../components/Dropdown'
@@ -20,6 +20,8 @@ interface SettingsPageProps {
   statusRefreshing: boolean
   onRefreshStatus: () => void
   onOpenReleases: () => void
+  onOpenLatestInstaller: () => void
+  onInstallUpdate: () => void
   onOpenWindowsSoundSettings: () => void
 }
 
@@ -38,6 +40,23 @@ function formatStatusDate(value: string | null) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return null
   return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function parseStableVersion(value: string) {
+  const match = value.trim().replace(/^v/i, '').match(/^(\d+)\.(\d+)\.(\d+)(?:\+[0-9A-Za-z.-]+)?$/)
+  return match ? match.slice(1).map(Number) : null
+}
+
+function isNewerVersion(candidate: string, current: string) {
+  const candidateParts = parseStableVersion(candidate)
+  const currentParts = parseStableVersion(current)
+  if (!candidateParts || !currentParts) return false
+
+  for (let index = 0; index < 3; index += 1) {
+    const difference = (candidateParts[index] ?? 0) - (currentParts[index] ?? 0)
+    if (difference !== 0) return difference > 0
+  }
+  return false
 }
 
 function updateTitle(status: UpdateStatus) {
@@ -91,7 +110,17 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onOpenWindowsSoundSettings }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onOpenLatestInstaller, onInstallUpdate, onOpenWindowsSoundSettings }: SettingsPageProps) {
+  const latestRelease = appStatus.repository.latestRelease
+  const hasNewerStableRelease = Boolean(
+    latestRelease
+    && !latestRelease.prerelease
+    && isNewerVersion(latestRelease.tagName, appStatus.update.currentVersion)
+    && appStatus.repository.phase !== 'checking',
+  )
+  const canOfferManualUpdate = hasNewerStableRelease
+    && !['checking', 'available', 'downloading', 'downloaded'].includes(appStatus.update.phase)
+  const updateDownloaded = appStatus.update.phase === 'downloaded'
   const isWindows = window.mictuner?.platform === 'win32'
   const systemMixInputs = devices.filter((device) => WINDOWS_SYSTEM_MIX_INPUT.test(device.label))
   const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking'
@@ -294,11 +323,29 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
               <RefreshCw size={14} className={updateIsWorking ? 'is-spinning' : ''} />
               {statusRefreshing ? 'Проверяем…' : 'Проверить сейчас'}
             </button>
+            {updateDownloaded && (
+              <button type="button" className="button button-primary app-update-action" onClick={onInstallUpdate} disabled={!window.mictuner}>
+                <RefreshCw size={14} /> Перезапустить и обновить
+              </button>
+            )}
+            {canOfferManualUpdate && (
+              <button type="button" className="button button-primary app-update-action" onClick={onOpenLatestInstaller} disabled={!window.mictuner}>
+                <Download size={14} /> Обновить приложение · {latestRelease?.tagName}
+              </button>
+            )}
             <button type="button" className="button button-secondary" onClick={onOpenReleases} disabled={!window.mictuner}>
               <ExternalLink size={14} /> Все релизы на GitHub
             </button>
           </div>
-          <p className="app-status-footnote">Если сеть недоступна, MicTune покажет предыдущий статус после следующей успешной проверки.</p>
+          <p className="app-status-footnote">
+            {updateDownloaded
+              ? 'Обновление загружено. Кнопка закроет MicTune и запустит установку.'
+              : canOfferManualUpdate
+                ? latestRelease?.installerUrl
+                  ? 'Кнопка скачает установщик для этой системы; запустите его после загрузки.'
+                  : 'Автообновление недоступно; откроется страница релиза GitHub с установщиком.'
+                : 'Если сеть недоступна, MicTune покажет предыдущий статус после следующей успешной проверки.'}
+          </p>
         </section>
 
         <section className="panel settings-panel app-about-panel">

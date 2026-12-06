@@ -343,6 +343,14 @@ export default function App() {
     void window.mictuner?.openReleases().catch(() => showToast('Не удалось открыть страницу релизов', 'error'))
   }, [showToast])
 
+  const openLatestInstaller = useCallback(() => {
+    void window.mictuner?.openLatestInstaller().catch(() => showToast('Не удалось открыть загрузку обновления', 'error'))
+  }, [showToast])
+
+  const installDownloadedUpdate = useCallback(() => {
+    void window.mictuner?.installUpdate().catch(() => showToast('Не удалось запустить установку обновления', 'error'))
+  }, [showToast])
+
   const openWindowsSoundSettings = useCallback(() => {
     void window.mictuner?.openWindowsSoundSettings().catch(() => showToast('Не удалось открыть параметры звука Windows', 'error'))
   }, [showToast])
@@ -517,6 +525,8 @@ export default function App() {
       statusRefreshing={statusRefreshing}
       onRefreshStatus={() => void refreshSystemStatus()}
       onOpenReleases={openReleases}
+      onOpenLatestInstaller={openLatestInstaller}
+      onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
     />
   )

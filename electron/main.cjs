@@ -56,6 +56,38 @@ function setRepositoryStatus(nextStatus) {
   publishAppStatus()
 }
 
+function getReleasePageUrl(tagName) {
+  if (typeof tagName !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tagName)) return RELEASES_PAGE_URL
+  return `https://github.com/Coffin-beep/mictuner/releases/tag/${encodeURIComponent(tagName)}`
+}
+
+function getReleaseInstallerUrl(release) {
+  const tagName = release?.tag_name
+  if (typeof tagName !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tagName)) return null
+
+  const version = tagName.replace(/^v/, '')
+  const installerName = process.platform === 'win32'
+    ? `MicTune.Setup.${version}.exe`
+    : process.platform === 'darwin'
+      ? `MicTune-${version}-universal.dmg`
+      : process.platform === 'linux'
+        ? `MicTune-${version}.AppImage`
+        : null
+  if (!installerName || !Array.isArray(release.assets)) return null
+
+  const asset = release.assets.find((candidate) => candidate?.name === installerName && typeof candidate.browser_download_url === 'string')
+  if (!asset) return null
+
+  try {
+    const downloadUrl = new URL(asset.browser_download_url)
+    const expectedPath = `/Coffin-beep/mictuner/releases/download/${tagName}/${installerName}`
+    if (downloadUrl.protocol !== 'https:' || downloadUrl.hostname !== 'github.com' || downloadUrl.pathname !== expectedPath) return null
+    return downloadUrl.toString()
+  } catch {
+    return null
+  }
+}
+
 async function refreshRepositoryStatus(force = false) {
   if (repositoryCheckInFlight) return repositoryCheckInFlight
   if (!force && repositoryStatus.checkedAt && Date.now() - repositoryCheckedAtMs < REPOSITORY_CACHE_MS) {
@@ -90,7 +122,8 @@ async function refreshRepositoryStatus(force = false) {
         phase: 'available',
         latestRelease: {
           tagName: latestRelease.tag_name,
-          url: latestRelease.html_url,
+          url: getReleasePageUrl(latestRelease.tag_name),
+          installerUrl: getReleaseInstallerUrl(latestRelease),
           publishedAt: latestRelease.published_at ?? null,
           prerelease: Boolean(latestRelease.prerelease),
         },
@@ -336,6 +369,18 @@ app.whenReady().then(() => {
   ipcMain.handle('mictuner:status:get', () => getAppStatus())
   ipcMain.handle('mictuner:status:refresh', () => refreshAppStatus(true))
   ipcMain.handle('mictuner:releases:open', () => shell.openExternal(RELEASES_PAGE_URL))
+  ipcMain.handle('mictuner:releases:open-installer', () => {
+    const release = repositoryStatus.latestRelease
+    const url = release?.installerUrl ?? release?.url ?? RELEASES_PAGE_URL
+    return shell.openExternal(url)
+  })
+  ipcMain.handle('mictuner:update:install', () => {
+    if (!app.isPackaged || updateStatus.phase !== 'downloaded') {
+      throw new Error('No downloaded application update is ready to install')
+    }
+    isQuitting = true
+    autoUpdater.quitAndInstall(false, true)
+  })
   ipcMain.handle('mictuner:windows:open-sound-settings', () => {
     if (process.platform !== 'win32') throw new Error('Windows sound settings are only available on Windows')
     return shell.openExternal('ms-settings:sound')
