@@ -40,6 +40,8 @@ interface StudioPageProps {
   onConnectionToggle: () => void
   monitoring: boolean
   onMonitoringChange: (enabled: boolean) => void
+  processingBypassed: boolean
+  onProcessingBypassChange: (enabled: boolean) => void
   recording: boolean
   recordingSeconds: number
   recordingUrl: string | null
@@ -72,6 +74,8 @@ export default function StudioPage({
   onConnectionToggle,
   monitoring,
   onMonitoringChange,
+  processingBypassed,
+  onProcessingBypassChange,
   recording,
   recordingSeconds,
   recordingUrl,
@@ -180,7 +184,7 @@ export default function StudioPage({
             <div className="level-number-wrap"><strong>{levelText.replace(' dB', '')}</strong><span>dBFS</span></div>
             <LevelMeter db={snapshot.peakDb} active={connected} />
           </div>
-          <div className="output-level-readout"><span>После эффектов</span><strong>{outputLevelText}</strong></div>
+          <div className="output-level-readout"><span>{processingBypassed ? 'Без эффектов' : 'После эффектов'}</span><strong>{outputLevelText}</strong></div>
           <RangeControl
             label="Усиление входа"
             value={settings.gainDb}
@@ -193,7 +197,7 @@ export default function StudioPage({
           <div className="monitor-control">
             <div className="monitor-copy">
               <span className="monitor-icon"><Headphones size={15} /></span>
-              <div><strong>Прослушивание</strong><span>{monitoring ? 'Обработанный сигнал' : 'Только измерение'}</span></div>
+              <div><strong>Прослушивание</strong><span>{monitoring ? processingBypassed ? 'Сигнал без эффектов' : 'Обработанный сигнал' : 'Только измерение'}</span></div>
             </div>
             <Toggle checked={monitoring} onChange={onMonitoringChange} label="Включить мониторинг" disabled={!connected} />
           </div>
@@ -202,8 +206,19 @@ export default function StudioPage({
       </div>
 
       <div className="processing-section-head">
-        <div><h2>Цепочка обработки</h2><p>Изменения применяются сразу к мониторингу и тестовой записи</p></div>
+        <div><h2>Цепочка обработки</h2><p>{processingBypassed ? 'A/B-режим: эффекты временно обходятся' : 'Изменения применяются сразу к мониторингу и тестовой записи'}</p></div>
         <div className="processing-actions">
+          <button
+            className={`ab-toggle-button ${processingBypassed ? 'is-bypassed' : ''}`}
+            onClick={() => onProcessingBypassChange(!processingBypassed)}
+            aria-pressed={processingBypassed}
+            title={processingBypassed
+              ? 'Вернуться к обработанному сигналу'
+              : 'Сравнить с исходным сигналом без эффектов'}
+          >
+            <span className="ab-toggle-mark" aria-hidden="true">A/B</span>
+            <span>{processingBypassed ? 'Без эффектов' : 'С эффектами'}</span>
+          </button>
           <Dropdown
             className="preset-select"
             value={selectedProfileId}

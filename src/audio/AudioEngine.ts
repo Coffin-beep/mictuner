@@ -36,6 +36,9 @@ export class AudioEngine {
   private presenceEq: BiquadFilterNode | null = null
   private airEq: BiquadFilterNode | null = null
   private compressor: DynamicsCompressorNode | null = null
+  private processedPathGain: GainNode | null = null
+  private bypassPathGain: GainNode | null = null
+  private bypassEnabled = false
   private outputGain: GainNode | null = null
   private monitorGain: GainNode | null = null
   private recordDestination: MediaStreamAudioDestinationNode | null = null
@@ -125,12 +128,16 @@ export class AudioEngine {
     const presenceEq = context.createBiquadFilter()
     const airEq = context.createBiquadFilter()
     const compressor = context.createDynamicsCompressor()
+    const processedPathGain = context.createGain()
+    const bypassPathGain = context.createGain()
     const outputGain = context.createGain()
     const outputAnalyser = context.createAnalyser()
     const monitorGain = context.createGain()
     const recordDestination = context.createMediaStreamDestination()
 
     monitorGain.gain.value = 0
+    processedPathGain.gain.value = this.bypassEnabled ? 0 : 1
+    bypassPathGain.gain.value = this.bypassEnabled ? 1 : 0
     inputAnalyser.fftSize = 2048
     inputAnalyser.smoothingTimeConstant = 0.18
     outputAnalyser.fftSize = 1024
@@ -157,7 +164,10 @@ export class AudioEngine {
     bodyEq.connect(presenceEq)
     presenceEq.connect(airEq)
     airEq.connect(compressor)
-    compressor.connect(outputGain)
+    compressor.connect(processedPathGain)
+    inputGain.connect(bypassPathGain)
+    processedPathGain.connect(outputGain)
+    bypassPathGain.connect(outputGain)
     outputGain.connect(outputAnalyser)
     outputGain.connect(monitorGain)
     monitorGain.connect(context.destination)
@@ -176,6 +186,8 @@ export class AudioEngine {
     this.presenceEq = presenceEq
     this.airEq = airEq
     this.compressor = compressor
+    this.processedPathGain = processedPathGain
+    this.bypassPathGain = bypassPathGain
     this.outputGain = outputGain
     this.monitorGain = monitorGain
     this.recordDestination = recordDestination
@@ -195,6 +207,17 @@ export class AudioEngine {
   updateSettings(settings: ProcessingSettings) {
     this.controls = { ...settings }
     this.applySettings(settings)
+  }
+
+  setBypass(enabled: boolean) {
+    this.bypassEnabled = enabled
+    if (!this.context || !this.processedPathGain || !this.bypassPathGain) return
+
+    const now = this.context.currentTime
+    this.processedPathGain.gain.cancelScheduledValues(now)
+    this.bypassPathGain.gain.cancelScheduledValues(now)
+    this.processedPathGain.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.018)
+    this.bypassPathGain.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.018)
   }
 
   setMonitoring(enabled: boolean) {
@@ -267,6 +290,8 @@ export class AudioEngine {
     this.presenceEq = null
     this.airEq = null
     this.compressor = null
+    this.processedPathGain = null
+    this.bypassPathGain = null
     this.outputGain = null
     this.monitorGain = null
     this.recordDestination = null
