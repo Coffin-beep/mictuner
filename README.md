@@ -2,15 +2,15 @@
 
 **MicTune помогает улучшить звучание микрофона для голосовых чатов, звонков и записи.** Выберите микрофон, настройте голос и прослушайте результат. Обработка происходит на вашем компьютере.
 
-[**Скачать MicTune v1.2.2**](https://github.com/Coffin-beep/mictuner/releases/latest)
+[**Скачать MicTune v1.3.0**](https://github.com/Coffin-beep/mictuner/releases/latest)
 
 ![Схема работы MicTune: микрофон, обработка звука, выходное устройство и Discord](docs/images/mictune-signal-flow.svg)
 
 ## Скачать и установить
 
-- **Windows:** [установщик `.exe`](https://github.com/Coffin-beep/mictuner/releases/download/v1.2.2/MicTune.Setup.1.2.2.exe). Запустите файл и следуйте подсказкам установщика.
-- **macOS:** [универсальный образ `.dmg`](https://github.com/Coffin-beep/mictuner/releases/download/v1.2.2/MicTune-1.2.2-universal.dmg). Откройте образ и перетащите MicTune в «Программы».
-- **Linux:** [AppImage](https://github.com/Coffin-beep/mictuner/releases/download/v1.2.2/MicTune-1.2.2.AppImage). В свойствах файла разрешите запуск как программы, затем откройте его.
+- **Windows:** [установщик `.exe`](https://github.com/Coffin-beep/mictuner/releases/download/v1.3.0/MicTune.Setup.1.3.0.exe). Запустите файл и следуйте подсказкам установщика.
+- **macOS:** [универсальный образ `.dmg`](https://github.com/Coffin-beep/mictuner/releases/download/v1.3.0/MicTune-1.3.0-universal.dmg). Откройте образ и перетащите MicTune в «Программы».
+- **Linux:** [AppImage](https://github.com/Coffin-beep/mictuner/releases/download/v1.3.0/MicTune-1.3.0.AppImage). В свойствах файла разрешите запуск как программы, затем откройте его.
 
 [Посмотреть все файлы релиза](https://github.com/Coffin-beep/mictuner/releases/latest)
 
