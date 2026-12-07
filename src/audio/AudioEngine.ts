@@ -1,14 +1,29 @@
 import {
+  DEFAULT_CAPTURE_SETTINGS,
   DEFAULT_SETTINGS,
+  DEFAULT_VOICE_SETTINGS,
   EMPTY_METER,
   type AudioInputDevice,
   type AudioMeterSnapshot,
   type AudioOutputDevice,
+  type CaptureSettings,
   type ProcessingSettings,
+  type VoiceSettings,
 } from './types'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
 const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
+
+function makeSaturationCurve(amount: number, samples = 1024) {
+  const curve = new Float32Array(samples)
+  const drive = 1 + Math.max(0, Math.min(100, amount)) * 0.22
+  const normalizer = Math.tanh(drive)
+  for (let index = 0; index < samples; index += 1) {
+    const x = (index * 2) / (samples - 1) - 1
+    curve[index] = Math.tanh(x * drive) / normalizer
+  }
+  return curve
+}
 
 function readLevel(data: Float32Array) {
   let squareSum = 0
@@ -36,6 +51,15 @@ export class AudioEngine {
   private presenceEq: BiquadFilterNode | null = null
   private airEq: BiquadFilterNode | null = null
   private compressor: DynamicsCompressorNode | null = null
+  private voiceDryGain: GainNode | null = null
+  private robotModulator: GainNode | null = null
+  private robotOscillator: OscillatorNode | null = null
+  private robotShaper: WaveShaperNode | null = null
+  private robotWetGain: GainNode | null = null
+  private radioHighPass: BiquadFilterNode | null = null
+  private radioLowPass: BiquadFilterNode | null = null
+  private radioShaper: WaveShaperNode | null = null
+  private radioWetGain: GainNode | null = null
   private processedPathGain: GainNode | null = null
   private bypassPathGain: GainNode | null = null
   private bypassEnabled = false
@@ -46,6 +70,8 @@ export class AudioEngine {
   private recordingParts: BlobPart[] = []
   private tickId: number | null = null
   private controls: ProcessingSettings = { ...DEFAULT_SETTINGS }
+  private captureControls: CaptureSettings = { ...DEFAULT_CAPTURE_SETTINGS }
+  private voiceControls: VoiceSettings = { ...DEFAULT_VOICE_SETTINGS }
   private gateOpen = true
   private gateHoldUntil = 0
   private meterListeners = new Set<(snapshot: AudioMeterSnapshot) => void>()
@@ -102,16 +128,21 @@ export class AudioEngine {
     await contextWithSink.setSinkId(deviceId)
   }
 
-  async connect(deviceId: string | undefined, settings: ProcessingSettings) {
+  async connect(
+    deviceId: string | undefined,
+    settings: ProcessingSettings,
+    captureSettings: CaptureSettings = this.captureControls,
+    voiceSettings: VoiceSettings = this.voiceControls,
+  ) {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('Доступ к микрофону недоступен в этом окружении')
     }
 
     await this.disconnect()
     const audio: MediaTrackConstraints = {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
+      echoCancellation: captureSettings.echoCancellation,
+      noiseSuppression: captureSettings.noiseSuppression,
+      autoGainControl: captureSettings.autoGainControl,
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
     }
     const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false })
@@ -128,6 +159,15 @@ export class AudioEngine {
     const presenceEq = context.createBiquadFilter()
     const airEq = context.createBiquadFilter()
     const compressor = context.createDynamicsCompressor()
+    const voiceDryGain = context.createGain()
+    const robotModulator = context.createGain()
+    const robotOscillator = context.createOscillator()
+    const robotShaper = context.createWaveShaper()
+    const robotWetGain = context.createGain()
+    const radioHighPass = context.createBiquadFilter()
+    const radioLowPass = context.createBiquadFilter()
+    const radioShaper = context.createWaveShaper()
+    const radioWetGain = context.createGain()
     const processedPathGain = context.createGain()
     const bypassPathGain = context.createGain()
     const outputGain = context.createGain()
@@ -136,6 +176,10 @@ export class AudioEngine {
     const recordDestination = context.createMediaStreamDestination()
 
     monitorGain.gain.value = 0
+    voiceDryGain.gain.value = 1
+    robotModulator.gain.value = 0
+    robotWetGain.gain.value = 0
+    radioWetGain.gain.value = 0
     processedPathGain.gain.value = this.bypassEnabled ? 0 : 1
     bypassPathGain.gain.value = this.bypassEnabled ? 1 : 0
     inputAnalyser.fftSize = 2048
@@ -154,6 +198,16 @@ export class AudioEngine {
     presenceEq.Q.value = 0.9
     airEq.type = 'highshelf'
     airEq.frequency.value = 8500
+    robotOscillator.type = 'sine'
+    robotOscillator.frequency.value = voiceSettings.robotFrequencyHz
+    robotShaper.curve = makeSaturationCurve(voiceSettings.robotDrive)
+    robotShaper.oversample = '2x'
+    radioHighPass.type = 'highpass'
+    radioHighPass.frequency.value = 320
+    radioLowPass.type = 'lowpass'
+    radioLowPass.frequency.value = voiceSettings.radioToneHz
+    radioShaper.curve = makeSaturationCurve(36)
+    radioShaper.oversample = '2x'
 
     source.connect(inputGain)
     inputGain.connect(inputAnalyser)
@@ -164,7 +218,18 @@ export class AudioEngine {
     bodyEq.connect(presenceEq)
     presenceEq.connect(airEq)
     airEq.connect(compressor)
-    compressor.connect(processedPathGain)
+    compressor.connect(voiceDryGain)
+    voiceDryGain.connect(processedPathGain)
+    compressor.connect(robotModulator)
+    robotOscillator.connect(robotModulator.gain)
+    robotModulator.connect(robotShaper)
+    robotShaper.connect(robotWetGain)
+    robotWetGain.connect(processedPathGain)
+    compressor.connect(radioHighPass)
+    radioHighPass.connect(radioLowPass)
+    radioLowPass.connect(radioShaper)
+    radioShaper.connect(radioWetGain)
+    radioWetGain.connect(processedPathGain)
     inputGain.connect(bypassPathGain)
     processedPathGain.connect(outputGain)
     bypassPathGain.connect(outputGain)
@@ -172,6 +237,7 @@ export class AudioEngine {
     outputGain.connect(monitorGain)
     monitorGain.connect(context.destination)
     outputGain.connect(recordDestination)
+    robotOscillator.start()
 
     this.context = context
     this.stream = stream
@@ -186,16 +252,28 @@ export class AudioEngine {
     this.presenceEq = presenceEq
     this.airEq = airEq
     this.compressor = compressor
+    this.voiceDryGain = voiceDryGain
+    this.robotModulator = robotModulator
+    this.robotOscillator = robotOscillator
+    this.robotShaper = robotShaper
+    this.robotWetGain = robotWetGain
+    this.radioHighPass = radioHighPass
+    this.radioLowPass = radioLowPass
+    this.radioShaper = radioShaper
+    this.radioWetGain = radioWetGain
     this.processedPathGain = processedPathGain
     this.bypassPathGain = bypassPathGain
     this.outputGain = outputGain
     this.monitorGain = monitorGain
     this.recordDestination = recordDestination
     this.controls = { ...settings }
+    this.captureControls = { ...captureSettings }
+    this.voiceControls = { ...voiceSettings }
     this.gateOpen = true
     this.waveformBuffer.fill(0)
     this.waveformCursor = 0
     this.applySettings(settings)
+    this.applyVoiceSettings(voiceSettings)
     this.startMeterLoop()
 
     return {
@@ -207,6 +285,23 @@ export class AudioEngine {
   updateSettings(settings: ProcessingSettings) {
     this.controls = { ...settings }
     this.applySettings(settings)
+  }
+
+  async updateCaptureSettings(settings: CaptureSettings) {
+    const track = this.stream?.getAudioTracks()[0]
+    if (track) {
+      await track.applyConstraints({
+        echoCancellation: settings.echoCancellation,
+        noiseSuppression: settings.noiseSuppression,
+        autoGainControl: settings.autoGainControl,
+      })
+    }
+    this.captureControls = { ...settings }
+  }
+
+  setVoiceSettings(settings: VoiceSettings) {
+    this.voiceControls = { ...settings }
+    this.applyVoiceSettings(settings)
   }
 
   setBypass(enabled: boolean) {
@@ -277,6 +372,10 @@ export class AudioEngine {
     this.stream = null
     this.source?.disconnect()
     this.source = null
+    if (this.robotOscillator) {
+      try { this.robotOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
+      this.robotOscillator = null
+    }
     const audioContext = this.context
     this.context = null
     if (audioContext) await audioContext.close().catch(() => undefined)
@@ -290,6 +389,14 @@ export class AudioEngine {
     this.presenceEq = null
     this.airEq = null
     this.compressor = null
+    this.voiceDryGain = null
+    this.robotModulator = null
+    this.robotShaper = null
+    this.robotWetGain = null
+    this.radioHighPass = null
+    this.radioLowPass = null
+    this.radioShaper = null
+    this.radioWetGain = null
     this.processedPathGain = null
     this.bypassPathGain = null
     this.outputGain = null
@@ -315,12 +422,33 @@ export class AudioEngine {
     if (this.compressor) {
       this.compressor.threshold.setTargetAtTime(settings.compressorEnabled ? settings.compressorThresholdDb : 0, now, 0.025)
       this.compressor.ratio.setTargetAtTime(settings.compressorEnabled ? settings.compressorRatio : 1, now, 0.025)
-      this.compressor.knee.setTargetAtTime(settings.compressorEnabled ? 12 : 0, now, 0.025)
+      this.compressor.knee.setTargetAtTime(settings.compressorEnabled ? settings.compressorKneeDb : 0, now, 0.025)
+      this.compressor.attack.setTargetAtTime(Math.max(0.001, Math.min(0.5, settings.compressorAttackMs / 1000)), now, 0.025)
+      this.compressor.release.setTargetAtTime(Math.max(0.005, Math.min(1, settings.compressorReleaseMs / 1000)), now, 0.025)
     }
     if (!settings.gateEnabled && this.gate) {
       this.gateOpen = true
       this.gate.gain.setTargetAtTime(1, now, 0.02)
     }
+  }
+
+  private applyVoiceSettings(settings: VoiceSettings) {
+    if (!this.context) return
+    const now = this.context.currentTime
+    const mix = settings.mode === 'natural' ? 0 : Math.max(0, Math.min(1, settings.mix / 100))
+    const robotMix = settings.mode === 'robot' ? mix : 0
+    const radioMix = settings.mode === 'radio' ? mix : 0
+
+    this.voiceDryGain?.gain.setTargetAtTime(1 - mix, now, 0.025)
+    this.robotWetGain?.gain.setTargetAtTime(robotMix, now, 0.025)
+    this.radioWetGain?.gain.setTargetAtTime(radioMix, now, 0.025)
+    this.robotOscillator?.frequency.setTargetAtTime(Math.max(20, Math.min(140, settings.robotFrequencyHz)), now, 0.04)
+    if (this.robotShaper) this.robotShaper.curve = makeSaturationCurve(settings.robotDrive)
+    this.radioLowPass?.frequency.setTargetAtTime(
+      Math.max(1200, Math.min(this.context.sampleRate * 0.45, settings.radioToneHz)),
+      now,
+      0.04,
+    )
   }
 
   private startMeterLoop() {
@@ -341,12 +469,13 @@ export class AudioEngine {
         this.gateOpen = true
       } else if (inputLevel.rmsDb > threshold) {
         this.gateOpen = true
-        this.gateHoldUntil = nowMs + 140
+        this.gateHoldUntil = nowMs + this.controls.gateHoldMs
       } else if (nowMs > this.gateHoldUntil && inputLevel.rmsDb < threshold - 3) {
         this.gateOpen = false
       }
 
-      this.gate.gain.setTargetAtTime(this.gateOpen ? 1 : 0.0001, this.context.currentTime, this.gateOpen ? 0.008 : 0.045)
+      const gateTimeConstant = Math.max(1, this.gateOpen ? this.controls.gateAttackMs : this.controls.gateReleaseMs) / 1000
+      this.gate.gain.setTargetAtTime(this.gateOpen ? 1 : 0.0001, this.context.currentTime, gateTimeConstant)
 
       const pointCount = 20
       for (let i = 0; i < pointCount; i += 1) {

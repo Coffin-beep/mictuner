@@ -1,16 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, CircleAlert, X } from 'lucide-react'
-import { AudioEngine, DEFAULT_SETTINGS, EMPTY_METER, type AudioInputDevice, type AudioMeterSnapshot, type AudioOutputDevice, type ProcessingSettings } from './audio'
+import {
+  AudioEngine,
+  DEFAULT_CAPTURE_SETTINGS,
+  DEFAULT_SETTINGS,
+  DEFAULT_VOICE_SETTINGS,
+  EMPTY_METER,
+  type AudioInputDevice,
+  type AudioMeterSnapshot,
+  type AudioOutputDevice,
+  type CaptureSettings,
+  type ProcessingSettings,
+  type VoiceSettings,
+} from './audio'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
 import ProfilesPage from './pages/ProfilesPage'
 import SettingsPage from './pages/SettingsPage'
 import StudioPage from './pages/StudioPage'
+import VoicePage from './pages/VoicePage'
 import { BUILT_IN_PROFILES, readSavedProfiles, type Profile } from './profiles'
 import { readAppTheme, type AppTheme } from './theme'
 import type { AppStatusSnapshot } from './update/types'
 
-type AppView = 'studio' | 'profiles' | 'settings'
+type AppView = 'studio' | 'voices' | 'profiles' | 'settings'
 type ToastState = { id: number; message: string; kind: 'success' | 'error' | 'info' }
 type SettingsHistory = { past: ProcessingSettings[]; future: ProcessingSettings[] }
 const HISTORY_LIMIT = 50
@@ -48,6 +61,41 @@ function readSettings(): ProcessingSettings {
   }
 }
 
+function readCaptureSettings(): CaptureSettings {
+  try {
+    const saved = localStorage.getItem('mictuner.capture-settings')
+    if (!saved) return { ...DEFAULT_CAPTURE_SETTINGS }
+    const parsed = JSON.parse(saved) as Partial<CaptureSettings>
+    return {
+      noiseSuppression: typeof parsed.noiseSuppression === 'boolean' ? parsed.noiseSuppression : DEFAULT_CAPTURE_SETTINGS.noiseSuppression,
+      echoCancellation: typeof parsed.echoCancellation === 'boolean' ? parsed.echoCancellation : DEFAULT_CAPTURE_SETTINGS.echoCancellation,
+      autoGainControl: typeof parsed.autoGainControl === 'boolean' ? parsed.autoGainControl : DEFAULT_CAPTURE_SETTINGS.autoGainControl,
+    }
+  } catch {
+    return { ...DEFAULT_CAPTURE_SETTINGS }
+  }
+}
+
+function readVoiceSettings(): VoiceSettings {
+  try {
+    const saved = localStorage.getItem('mictuner.voice-settings')
+    if (!saved) return { ...DEFAULT_VOICE_SETTINGS }
+    const parsed = JSON.parse(saved) as Partial<VoiceSettings>
+    const boundedNumber = (value: unknown, min: number, max: number, fallback: number) =>
+      typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
+    const mode = parsed.mode === 'robot' || parsed.mode === 'radio' ? parsed.mode : 'natural'
+    return {
+      mode,
+      mix: boundedNumber(parsed.mix, 0, 100, DEFAULT_VOICE_SETTINGS.mix),
+      robotFrequencyHz: boundedNumber(parsed.robotFrequencyHz, 20, 140, DEFAULT_VOICE_SETTINGS.robotFrequencyHz),
+      robotDrive: boundedNumber(parsed.robotDrive, 0, 100, DEFAULT_VOICE_SETTINGS.robotDrive),
+      radioToneHz: boundedNumber(parsed.radioToneHz, 1200, 9000, DEFAULT_VOICE_SETTINGS.radioToneHz),
+    }
+  } catch {
+    return { ...DEFAULT_VOICE_SETTINGS }
+  }
+}
+
 function readSelectedProfile() {
   try {
     const saved = localStorage.getItem('mictuner.selected-profile')
@@ -78,6 +126,8 @@ export default function App() {
   const engine = useMemo(() => new AudioEngine(), [])
   const [view, setView] = useState<AppView>('studio')
   const [settings, setSettings] = useState<ProcessingSettings>(readSettings)
+  const [captureSettings, setCaptureSettings] = useState<CaptureSettings>(readCaptureSettings)
+  const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(readVoiceSettings)
   const settingsRef = useRef(settings)
   const [history, setHistory] = useState<SettingsHistory>({ past: [], future: [] })
   const historyRef = useRef(history)
@@ -198,6 +248,15 @@ export default function App() {
   }, [engine, settings, selectedProfileId])
 
   useEffect(() => {
+    try { localStorage.setItem('mictuner.capture-settings', JSON.stringify(captureSettings)) } catch { /* Capture choices remain active for this session. */ }
+  }, [captureSettings])
+
+  useEffect(() => {
+    try { localStorage.setItem('mictuner.voice-settings', JSON.stringify(voiceSettings)) } catch { /* Voice choices remain active for this session. */ }
+    engine.setVoiceSettings(voiceSettings)
+  }, [engine, voiceSettings])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark'
     try { localStorage.setItem('mictuner.theme', theme) } catch { /* Theme still applies for this session. */ }
@@ -226,6 +285,29 @@ export default function App() {
     commitSettings({ ...settingsRef.current, [key]: value }, `setting:${key}`)
     setSelectedProfileId('custom')
   }, [commitSettings])
+
+  const updateVoiceSettings = useCallback((next: VoiceSettings) => {
+    setVoiceSettings(next)
+    engine.setVoiceSettings(next)
+  }, [engine])
+
+  const updateVoiceSetting = useCallback(<K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]) => {
+    const next = { ...voiceSettings, [key]: value }
+    setVoiceSettings(next)
+    engine.setVoiceSettings(next)
+  }, [engine, voiceSettings])
+
+  const updateCaptureSetting = useCallback(async <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => {
+    const next = { ...captureSettings, [key]: value }
+    try {
+      await engine.updateCaptureSettings(next)
+      setCaptureSettings(next)
+      showToast(engine.isConnected ? 'Обработка входа обновлена' : 'Параметры применятся при подключении микрофона', engine.isConnected ? 'success' : 'info')
+    } catch (error) {
+      const reason = error instanceof Error ? `: ${error.message}` : ''
+      showToast(`Не удалось применить настройку входа${reason}`, 'error')
+    }
+  }, [captureSettings, engine, showToast])
 
   const applyProfile = useCallback((profile: Profile) => {
     commitSettings(profile.settings)
@@ -360,7 +442,7 @@ export default function App() {
     if (connecting) return
     setConnecting(true)
     try {
-      const result = await engine.connect(deviceId || undefined, settings)
+      const result = await engine.connect(deviceId || undefined, settings, captureSettings, voiceSettings)
       let outputRoutingError = ''
       if (selectedOutputDeviceId) {
         try {
@@ -387,7 +469,7 @@ export default function App() {
     } finally {
       setConnecting(false)
     }
-  }, [connecting, engine, refreshDevices, selectedOutputDeviceId, settings, showToast])
+  }, [captureSettings, connecting, engine, refreshDevices, selectedOutputDeviceId, settings, showToast, voiceSettings])
 
   const toggleConnection = useCallback(async () => {
     if (connecting) return
@@ -514,6 +596,18 @@ export default function App() {
       onRecordingClear={clearRecording}
       snapshot={snapshot}
     />
+  ) : view === 'voices' ? (
+    <VoicePage
+      settings={voiceSettings}
+      onSettingsChange={updateVoiceSettings}
+      onSettingChange={updateVoiceSetting}
+      connected={connected}
+      monitoring={monitoring}
+      onMonitoringChange={setMonitoringState}
+      snapshot={snapshot}
+      processingBypassed={processingBypassed}
+      onOpenStudio={() => setView('studio')}
+    />
   ) : view === 'profiles' ? (
     <ProfilesPage profiles={allProfiles} selectedId={selectedProfileId} onApply={applyProfile} onDelete={deleteProfile} />
   ) : (
@@ -522,6 +616,8 @@ export default function App() {
       outputDevices={outputDevices}
       selectedDeviceId={selectedDeviceId}
       selectedOutputDeviceId={selectedOutputDeviceId}
+      captureSettings={captureSettings}
+      onCaptureSettingChange={updateCaptureSetting}
       connected={connected}
       activeDeviceName={activeDeviceName}
       theme={theme}

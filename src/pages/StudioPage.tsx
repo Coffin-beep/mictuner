@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import {
   Activity,
   Check,
+  ChevronDown,
   CircleHelp,
   Headphones,
   Mic2,
@@ -9,6 +10,7 @@ import {
   RotateCcw,
   Redo2,
   Save,
+  SlidersHorizontal,
   Square,
   Undo2,
   Waves,
@@ -318,6 +320,32 @@ export default function StudioPage({
           </section>
         </div>
       </div>
+
+      <details className="advanced-settings panel">
+        <summary className="advanced-settings-summary">
+          <span className="advanced-settings-icon"><SlidersHorizontal size={16} /></span>
+          <span className="advanced-summary-copy"><strong>Расширенные настройки микрофона</strong><span>Точная настройка реакции гейта и компрессора</span></span>
+          <ChevronDown className="advanced-settings-chevron" size={16} />
+        </summary>
+        <div className="advanced-settings-grid">
+          <section className="advanced-setting-group">
+            <div className="advanced-setting-heading"><h3>Шумовой гейт</h3><p>Скорость открытия и закрытия при речи и паузах</p></div>
+            <div className="advanced-range-grid">
+              <RangeControl label="Атака" value={settings.gateAttackMs} min={1} max={80} step={1} format={(value) => `${value} ms`} onChange={(value) => onSettingChange('gateAttackMs', value)} disabled={!settings.gateEnabled} />
+              <RangeControl label="Удержание" value={settings.gateHoldMs} min={40} max={600} step={20} format={(value) => `${value} ms`} onChange={(value) => onSettingChange('gateHoldMs', value)} disabled={!settings.gateEnabled} />
+              <RangeControl label="Спад" value={settings.gateReleaseMs} min={20} max={600} step={10} format={(value) => `${value} ms`} onChange={(value) => onSettingChange('gateReleaseMs', value)} disabled={!settings.gateEnabled} />
+            </div>
+          </section>
+          <section className="advanced-setting-group">
+            <div className="advanced-setting-heading"><h3>Компрессор</h3><p>Сглаживание пиков и мягкость перехода порога</p></div>
+            <div className="advanced-range-grid">
+              <RangeControl label="Атака" value={settings.compressorAttackMs} min={1} max={80} step={1} format={(value) => `${value} ms`} onChange={(value) => onSettingChange('compressorAttackMs', value)} disabled={!settings.compressorEnabled} />
+              <RangeControl label="Спад" value={settings.compressorReleaseMs} min={30} max={600} step={10} format={(value) => `${value} ms`} onChange={(value) => onSettingChange('compressorReleaseMs', value)} disabled={!settings.compressorEnabled} />
+              <RangeControl label="Колено" value={settings.compressorKneeDb} min={0} max={24} step={1} format={(value) => `${value} dB`} onChange={(value) => onSettingChange('compressorKneeDb', value)} disabled={!settings.compressorEnabled} />
+            </div>
+          </section>
+        </div>
+      </details>
 
       <div className="test-record-bar panel">
         <div className="test-record-copy">

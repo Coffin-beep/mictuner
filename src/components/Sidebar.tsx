@@ -1,6 +1,6 @@
-import { AudioLines, AudioWaveform, Mic2, Settings2 } from 'lucide-react'
+import { AudioLines, AudioWaveform, Mic2, Settings2, WandSparkles } from 'lucide-react'
 
-type AppView = 'studio' | 'profiles' | 'settings'
+type AppView = 'studio' | 'voices' | 'profiles' | 'settings'
 
 interface SidebarProps {
   view: AppView
@@ -11,6 +11,7 @@ interface SidebarProps {
 
 const navigation: { id: AppView; label: string; icon: typeof Mic2 }[] = [
   { id: 'studio', label: 'Студия', icon: AudioWaveform },
+  { id: 'voices', label: 'Голоса', icon: WandSparkles },
   { id: 'profiles', label: 'Профили', icon: AudioLines },
   { id: 'settings', label: 'Настройки', icon: Settings2 },
 ]

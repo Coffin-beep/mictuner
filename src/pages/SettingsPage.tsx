@@ -1,6 +1,7 @@
-import { AlertCircle, AudioLines, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, Volume2 } from 'lucide-react'
-import type { AudioInputDevice, AudioOutputDevice } from '../audio/types'
+import { AlertCircle, AudioLines, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal, Volume2 } from 'lucide-react'
+import type { AudioInputDevice, AudioOutputDevice, CaptureSettings } from '../audio/types'
 import type { AppStatusSnapshot, RepositoryStatus, UpdateStatus } from '../update/types'
+import { Toggle } from '../components/Controls'
 import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import { APP_THEMES, type AppTheme } from '../theme'
 
@@ -9,6 +10,8 @@ interface SettingsPageProps {
   outputDevices: AudioOutputDevice[]
   selectedDeviceId: string
   selectedOutputDeviceId: string
+  captureSettings: CaptureSettings
+  onCaptureSettingChange: <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => void
   connected: boolean
   activeDeviceName: string
   theme: AppTheme
@@ -110,7 +113,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onOpenLatestInstaller, onInstallUpdate, onOpenWindowsSoundSettings }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onOpenLatestInstaller, onInstallUpdate, onOpenWindowsSoundSettings }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -123,6 +126,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
   const updateDownloaded = appStatus.update.phase === 'downloaded'
   const isWindows = window.mictuner?.platform === 'win32'
   const systemMixInputs = devices.filter((device) => WINDOWS_SYSTEM_MIX_INPUT.test(device.label))
+  const captureProcessingActive = captureSettings.noiseSuppression || captureSettings.echoCancellation || captureSettings.autoGainControl
   const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking'
   const updateTone = appStatus.update.phase === 'error' ? 'is-error' : ['up-to-date', 'downloaded'].includes(appStatus.update.phase) ? 'is-good' : 'is-neutral'
   const updateMark = appStatus.update.phase === 'error'
@@ -200,6 +204,28 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           </div>
         </section>
 
+        <section className="panel settings-panel capture-settings-panel">
+          <div className="settings-section-head">
+            <span className="settings-section-icon"><SlidersHorizontal size={17} /></span>
+            <div><h2>Обработка входа</h2><p>{connected ? 'Параметры применяются к подключённому микрофону' : 'Параметры сохранятся и применятся при подключении'}</p></div>
+          </div>
+          <div className="capture-options">
+            <div className="capture-option">
+              <div className="capture-option-copy"><strong>Подавление шума</strong><span>Системное снижение фонового шума; может менять тембр голоса.</span></div>
+              <Toggle checked={captureSettings.noiseSuppression} onChange={(value) => onCaptureSettingChange('noiseSuppression', value)} label="Включить системное подавление шума" />
+            </div>
+            <div className="capture-option">
+              <div className="capture-option-copy"><strong>Эхоподавление</strong><span>Полезно при выводе через динамики; для наушников обычно не требуется.</span></div>
+              <Toggle checked={captureSettings.echoCancellation} onChange={(value) => onCaptureSettingChange('echoCancellation', value)} label="Включить эхоподавление" />
+            </div>
+            <div className="capture-option">
+              <div className="capture-option-copy"><strong>Автоусиление системы</strong><span>Автоматически меняет уровень входа; отключите для ручной настройки.</span></div>
+              <Toggle checked={captureSettings.autoGainControl} onChange={(value) => onCaptureSettingChange('autoGainControl', value)} label="Включить системное автоусиление" />
+            </div>
+          </div>
+          <p className="capture-settings-footnote">Доступность зависит от микрофона и драйвера. MicTune может получить отказ, если устройство не поддерживает выбранную функцию.</p>
+        </section>
+
         {isWindows && (
           <section className="panel settings-panel windows-loopback-panel">
             <div className="settings-section-head">
@@ -250,9 +276,12 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <span className="settings-section-icon"><Headphones size={17} /></span>
             <div><h2>Мониторинг</h2><p>Прослушивание обработанного сигнала</p></div>
           </div>
-          <div className="settings-note positive-note">
-            <span className="note-icon"><Check size={15} /></span>
-            <div><strong>Без автоматической коррекции</strong><span>Системные эхоподавление и автоусиление выключены во входном потоке</span></div>
+          <div className={`settings-note ${captureProcessingActive ? 'warning-note' : 'positive-note'}`}>
+            <span className="note-icon">{captureProcessingActive ? <AlertCircle size={15} /> : <Check size={15} />}</span>
+            <div>
+              <strong>{captureProcessingActive ? 'Системная обработка включена' : 'Чистый входной сигнал'}</strong>
+              <span>{captureProcessingActive ? 'Шумоподавление, эхоподавление или автоусиление могут влиять на тембр.' : 'Системные коррекции выключены — уровень и фильтры полностью контролируются в студии.'}</span>
+            </div>
           </div>
           <div className="settings-note warning-note">
             <span className="note-icon"><AlertCircle size={15} /></span>
