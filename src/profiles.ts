@@ -70,7 +70,11 @@ export const readSavedProfiles = (): Profile[] => {
     const value = localStorage.getItem('mictuner.profiles')
     if (!value) return []
     const parsed = JSON.parse(value) as Profile[]
-    return Array.isArray(parsed) ? parsed.filter((profile) => profile && profile.id && profile.name && profile.settings) : []
+    return Array.isArray(parsed)
+      ? parsed
+        .filter((profile) => profile && profile.id && profile.name && profile.settings)
+        .map((profile) => ({ ...profile, settings: { ...DEFAULT_SETTINGS, ...profile.settings } }))
+      : []
   } catch {
     return []
   }
