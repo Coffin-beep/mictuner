@@ -35,7 +35,22 @@ export interface RepositoryStatus {
   error: string | null
 }
 
+export type InstallerDownloadPhase = 'idle' | 'downloading' | 'cancelling' | 'cancelled' | 'downloaded' | 'error'
+
+export interface InstallerDownloadStatus {
+  phase: InstallerDownloadPhase
+  progress: number | null
+  fileName: string | null
+  error: string | null
+}
+
+export interface InstallerDownloadResult {
+  fileName: string | null
+  cancelled?: boolean
+}
+
 export interface AppStatusSnapshot {
   update: UpdateStatus
   repository: RepositoryStatus
+  installerDownload: InstallerDownloadStatus
 }

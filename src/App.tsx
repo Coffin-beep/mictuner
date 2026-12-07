@@ -45,6 +45,7 @@ function initialAppStatus(): AppStatusSnapshot {
       checkedAt: null,
       error: hasDesktopBridge ? null : 'Проверка GitHub доступна только в настольном приложении.',
     },
+    installerDownload: { phase: 'idle', progress: null, fileName: null, error: null },
   }
 }
 
@@ -228,6 +229,7 @@ export default function App() {
             phase: 'error',
             error: 'Не удалось получить статус GitHub. Нажмите «Проверить сейчас».',
           },
+          installerDownload: current.installerDownload,
         }))
       })
 
@@ -415,6 +417,7 @@ export default function App() {
           phase: 'error',
           error: 'Не удалось обновить статус. Проверьте интернет и повторите попытку.',
         },
+        installerDownload: current.installerDownload,
       }))
       showToast('Не удалось проверить обновления', 'error')
     } finally {
@@ -426,8 +429,24 @@ export default function App() {
     void window.mictuner?.openReleases().catch(() => showToast('Не удалось открыть страницу релизов', 'error'))
   }, [showToast])
 
-  const openLatestInstaller = useCallback(() => {
-    void window.mictuner?.openLatestInstaller().catch(() => showToast('Не удалось открыть загрузку обновления', 'error'))
+  const downloadLatestInstaller = useCallback(async () => {
+    if (!window.mictuner) return
+    try {
+      const result = await window.mictuner.downloadLatestInstaller()
+      if (result.cancelled) {
+        showToast('Загрузка установщика отменена', 'info')
+      } else {
+        showToast(`Установщик ${result.fileName ?? ''} сохранён в «Загрузки»`, 'success')
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Не удалось скачать установщик', 'error')
+    }
+  }, [showToast])
+
+  const cancelInstallerDownload = useCallback(() => {
+    void window.mictuner?.cancelInstallerDownload().then((cancelled) => {
+      if (cancelled) showToast('Отменяем загрузку установщика…', 'info')
+    }).catch(() => showToast('Не удалось отменить загрузку', 'error'))
   }, [showToast])
 
   const installDownloadedUpdate = useCallback(() => {
@@ -629,7 +648,8 @@ export default function App() {
       statusRefreshing={statusRefreshing}
       onRefreshStatus={() => void refreshSystemStatus()}
       onOpenReleases={openReleases}
-      onOpenLatestInstaller={openLatestInstaller}
+      onDownloadLatestInstaller={downloadLatestInstaller}
+      onCancelInstallerDownload={cancelInstallerDownload}
       onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
     />

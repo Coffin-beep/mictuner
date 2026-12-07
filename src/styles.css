@@ -621,6 +621,11 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .app-status-copy small { display: block; margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 13px; }
 .update-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 99px; background: var(--slider-track); }
 .update-progress span { height: 100%; display: block; border-radius: inherit; background: var(--accent); transition: width 220ms ease; }
+.manual-installer-progress span.is-indeterminate { width: 32%; animation: installer-progress-slide 1.25s ease-in-out infinite alternate; }
+@keyframes installer-progress-slide { from { transform: translateX(0); } to { transform: translateX(210%); } }
+.installer-download-cancel { display: inline-flex; align-items: center; gap: 4px; padding: 0; margin-top: 7px; border: 0; color: var(--secondary); background: transparent; font-size: 9px; line-height: 13px; cursor: pointer; }
+.installer-download-cancel:hover:not(:disabled) { color: var(--danger); }
+.installer-download-cancel:disabled { opacity: 0.6; cursor: wait; }
 .app-status-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
 .app-status-actions .button { min-height: 32px; padding: 0 10px; font-size: 10px; }
 .app-status-actions .button:disabled { opacity: 0.48; cursor: not-allowed; }

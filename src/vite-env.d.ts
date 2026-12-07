@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import type { AppStatusSnapshot } from './update/types'
+import type { AppStatusSnapshot, InstallerDownloadResult } from './update/types'
 
 declare global {
   interface Window {
@@ -11,7 +11,8 @@ declare global {
       getAppStatus: () => Promise<AppStatusSnapshot>
       refreshAppStatus: () => Promise<AppStatusSnapshot>
       openReleases: () => Promise<void>
-      openLatestInstaller: () => Promise<void>
+      downloadLatestInstaller: () => Promise<InstallerDownloadResult>
+      cancelInstallerDownload: () => Promise<boolean>
       installUpdate: () => Promise<void>
       openWindowsSoundSettings: () => Promise<void>
       onAppStatus: (callback: (status: AppStatusSnapshot) => void) => () => void
