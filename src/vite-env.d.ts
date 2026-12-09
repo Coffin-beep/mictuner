@@ -15,6 +15,8 @@ declare global {
       cancelInstallerDownload: () => Promise<boolean>
       installUpdate: () => Promise<void>
       openWindowsSoundSettings: () => Promise<void>
+      openBlackHoleWebsite: () => Promise<void>
+      setupDiscordAudio: () => Promise<{ sinkName: string; created: boolean }>
       onAppStatus: (callback: (status: AppStatusSnapshot) => void) => () => void
     }
   }

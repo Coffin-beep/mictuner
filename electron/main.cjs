@@ -1,10 +1,14 @@
 const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { randomUUID } = require('node:crypto')
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 const fs = require('node:fs')
 const { Readable, Transform } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 const path = require('node:path')
+const execFileAsync = promisify(execFile)
+const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio } = require('./discord-audio.cjs')
 
 let mainWindow
 let tray
@@ -15,9 +19,11 @@ let updateCheckInFlight = null
 let repositoryCheckInFlight = null
 let installerDownloadInFlight = null
 let installerDownloadController = null
+let linuxDiscordAudioModuleId = null
 let repositoryCheckedAtMs = 0
 
 const RELEASES_PAGE_URL = 'https://github.com/Coffin-beep/mictuner/releases'
+const BLACKHOLE_WEBSITE_URL = 'https://existential.audio/blackhole/'
 const RELEASES_API_URL = 'https://api.github.com/repos/Coffin-beep/mictuner/releases?per_page=1'
 const REPOSITORY_CACHE_MS = 5 * 60 * 1000
 
@@ -231,6 +237,19 @@ function cancelInstallerDownload() {
   setInstallerDownloadStatus({ phase: 'cancelling' })
   installerDownloadController.abort()
   return true
+}
+
+async function setupLinuxDiscordAudio() {
+  const route = await createLinuxDiscordAudio({ platform: process.platform, execFileAsync })
+  if (route.moduleId) linuxDiscordAudioModuleId = route.moduleId
+  return { sinkName: route.sinkName, created: route.created }
+}
+
+function disposeLinuxDiscordAudio() {
+  if (!linuxDiscordAudioModuleId) return
+  const result = unloadLinuxDiscordAudio(linuxDiscordAudioModuleId)
+  if (!result.ok) console.warn('Не удалось удалить временный маршрут MicTune-Discord:', result.error)
+  linuxDiscordAudioModuleId = null
 }
 
 async function refreshRepositoryStatus(force = false) {
@@ -527,6 +546,11 @@ app.whenReady().then(() => {
     if (process.platform !== 'win32') throw new Error('Windows sound settings are only available on Windows')
     return shell.openExternal('ms-settings:sound')
   })
+  ipcMain.handle('mictuner:macos:open-blackhole-website', () => {
+    if (process.platform !== 'darwin') throw new Error('BlackHole setup guidance is only available on macOS')
+    return shell.openExternal(BLACKHOLE_WEBSITE_URL)
+  })
+  ipcMain.handle('mictuner:discord:setup-audio', () => setupLinuxDiscordAudio())
 
   ipcMain.on('mictuner:window', (event, action) => {
     const window = BrowserWindow.fromWebContents(event.sender)
@@ -547,6 +571,7 @@ app.whenReady().then(() => {
   app.on('activate', showMainWindow)
   app.on('before-quit', () => {
     isQuitting = true
+    disposeLinuxDiscordAudio()
     if (tray) {
       tray.destroy()
       tray = null

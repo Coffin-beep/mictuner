@@ -367,7 +367,7 @@ export default function StudioPage({
         </section>
       )}
 
-      <div className="signal-scope-note"><span className="note-line" />Сигнал обрабатывается локально. Для передачи настроенного звука в другие приложения нужен виртуальный микрофон.</div>
+      <div className="signal-scope-note"><span className="note-line" />Сигнал обрабатывается на компьютере. Для подключения к Discord откройте Настройки → карточку Discord.</div>
 
       {saveDialogOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSaveDialogOpen(false) }}>

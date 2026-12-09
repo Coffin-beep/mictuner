@@ -15,6 +15,7 @@ import {
 } from './audio'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
+import type { LinuxDiscordRouteState } from './components/DiscordSetupGuide'
 import ProfilesPage from './pages/ProfilesPage'
 import SettingsPage from './pages/SettingsPage'
 import StudioPage from './pages/StudioPage'
@@ -140,6 +141,7 @@ export default function App() {
   const [outputDevices, setOutputDevices] = useState<AudioOutputDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
   const [selectedOutputDeviceId, setSelectedOutputDeviceId] = useState(readSelectedOutputDevice)
+  const [linuxDiscordRoute, setLinuxDiscordRoute] = useState<LinuxDiscordRouteState>({ phase: 'idle', sinkName: null, error: null })
   const [activeDeviceName, setActiveDeviceName] = useState('')
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -457,6 +459,10 @@ export default function App() {
     void window.mictuner?.openWindowsSoundSettings().catch(() => showToast('Не удалось открыть параметры звука Windows', 'error'))
   }, [showToast])
 
+  const openBlackHoleWebsite = useCallback(() => {
+    void window.mictuner?.openBlackHoleWebsite().catch(() => showToast('Не удалось открыть сайт BlackHole', 'error'))
+  }, [showToast])
+
   const connectToDevice = useCallback(async (deviceId: string) => {
     if (connecting) return
     setConnecting(true)
@@ -472,6 +478,7 @@ export default function App() {
           try { localStorage.setItem('mictuner.output-device', '') } catch { /* Keep routing available for this session. */ }
         }
       }
+      if (monitoring) engine.setMonitoring(true)
       setConnected(true)
       setActiveDeviceName(result.label)
       if (result.deviceId) setSelectedDeviceId(result.deviceId)
@@ -488,7 +495,7 @@ export default function App() {
     } finally {
       setConnecting(false)
     }
-  }, [captureSettings, connecting, engine, refreshDevices, selectedOutputDeviceId, settings, showToast, voiceSettings])
+  }, [captureSettings, connecting, engine, monitoring, refreshDevices, selectedOutputDeviceId, settings, showToast, voiceSettings])
 
   const toggleConnection = useCallback(async () => {
     if (connecting) return
@@ -538,6 +545,50 @@ export default function App() {
       showToast(error instanceof Error ? error.message : 'Не удалось выбрать выходное устройство', 'error')
     }
   }, [engine, outputDevices, showToast])
+
+  const prepareLinuxDiscordRoute = useCallback(async () => {
+    const setupAudio = window.mictuner?.setupDiscordAudio
+    if (!setupAudio) {
+      showToast('Автонастройка звука доступна в установленной версии MicTune для Linux', 'error')
+      return
+    }
+
+    setLinuxDiscordRoute({ phase: 'creating', sinkName: null, error: null })
+    try {
+      const result = await setupAudio()
+      let availableInputs: AudioInputDevice[] = []
+      let availableOutputs: AudioOutputDevice[] = []
+      let routeOutput: AudioOutputDevice | undefined
+
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const [inputs, outputs] = await Promise.all([
+          engine.listInputDevices(),
+          engine.listOutputDevices(),
+        ])
+        availableInputs = inputs
+        availableOutputs = outputs
+        routeOutput = availableOutputs.find((device) => device.label.toLowerCase().replace(/[^a-z0-9]/g, '').includes('mictunediscord'))
+        if (routeOutput) break
+        if (attempt < 5) await new Promise((resolve) => window.setTimeout(resolve, 250))
+      }
+
+      if (!routeOutput) {
+        throw new Error('Маршрут создан, но MicTune пока не видит его в списке выходов. Нажмите «Обновить устройства» и попробуйте снова.')
+      }
+
+      setDevices(availableInputs)
+      setOutputDevices(availableOutputs)
+      if (engine.isConnected) await engine.setOutputDevice(routeOutput.deviceId)
+      setSelectedOutputDeviceId(routeOutput.deviceId)
+      try { localStorage.setItem('mictuner.output-device', routeOutput.deviceId) } catch { /* Keep the route for this session. */ }
+      setLinuxDiscordRoute({ phase: 'ready', sinkName: routeOutput.label, error: null })
+      showToast(`${routeOutput.label} готов — теперь выберите его monitor-вход в Discord`, 'success')
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Не удалось настроить звук Linux.'
+      setLinuxDiscordRoute({ phase: 'error', sinkName: null, error: message })
+      showToast(message, 'error')
+    }
+  }, [engine, showToast])
 
   const setMonitoringState = useCallback((enabled: boolean) => {
     setMonitoring(enabled)
@@ -638,12 +689,18 @@ export default function App() {
       captureSettings={captureSettings}
       onCaptureSettingChange={updateCaptureSetting}
       connected={connected}
+      connecting={connecting}
+      monitoring={monitoring}
       activeDeviceName={activeDeviceName}
+      linuxDiscordRoute={linuxDiscordRoute}
       theme={theme}
       onThemeChange={setTheme}
       onSelectDevice={(id) => void selectDevice(id)}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
       onRefresh={() => void refreshDevices()}
+      onConnectMicrophone={() => void toggleConnection()}
+      onMonitoringChange={setMonitoringState}
+      onPrepareLinuxRoute={() => void prepareLinuxDiscordRoute()}
       appStatus={appStatus}
       statusRefreshing={statusRefreshing}
       onRefreshStatus={() => void refreshSystemStatus()}
@@ -652,6 +709,7 @@ export default function App() {
       onCancelInstallerDownload={cancelInstallerDownload}
       onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
+      onOpenBlackHoleWebsite={openBlackHoleWebsite}
     />
   )
 
