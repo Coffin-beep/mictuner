@@ -603,12 +603,91 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .settings-note strong, .settings-note span:not(.note-icon) { display: block; }
 .settings-note strong { color: var(--secondary); font-size: 10px; line-height: 14px; font-weight: 500; }
 .settings-note div > span { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 14px; }
-.app-status-panel, .app-about-panel, .windows-loopback-panel { grid-column: 1 / -1; }
-.app-status-panel .settings-section-head, .app-about-panel .settings-section-head, .windows-loopback-panel .settings-section-head { margin-bottom: 14px; }
-.windows-loopback-steps { display: grid; gap: 6px; margin: 11px 0 0; padding-left: 25px; color: var(--secondary); font-size: 10px; line-height: 15px; }
-.windows-loopback-steps li { padding-left: 3px; }
-.windows-loopback-caution, .windows-loopback-footnote { margin-top: 9px; color: var(--muted); font-size: 9px; line-height: 14px; }
-.windows-sound-settings-button { min-height: 32px; padding: 0 10px; margin-top: 11px; font-size: 10px; }
+.app-status-panel, .app-about-panel { grid-column: 1 / -1; }
+.app-status-panel .settings-section-head, .app-about-panel .settings-section-head { margin-bottom: 14px; }
+.discord-guide-panel { grid-column: 1 / -1; overflow: hidden; padding: 0; border-color: var(--line-strong); background: var(--panel); box-shadow: none; }
+.discord-guide-panel .button-primary { box-shadow: none; }
+.discord-guide-panel .button-primary:hover:not(:disabled) { box-shadow: none; }
+.discord-guide-panel .dropdown-select:not(.is-open):hover { box-shadow: none; }
+.discord-guide-panel .dropdown-select.is-open { box-shadow: none; border-color: var(--line-strong); }
+.discord-guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 24px 20px; }
+.discord-guide-copy { max-width: 760px; }
+.discord-guide-eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 12px; line-height: 16px; }
+.discord-guide-eyebrow svg { color: var(--accent); }
+.discord-guide-copy h2 { margin-top: 8px; color: var(--text); font-size: clamp(20px, 2.3vw, 26px); line-height: 1.2; font-weight: 500; }
+.discord-guide-copy > p { max-width: 720px; margin-top: 8px; color: var(--secondary); font-size: 13px; line-height: 20px; }
+.discord-route-badge { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--secondary); background: var(--control-bg); font-size: 12px; line-height: 16px; }
+.discord-route-badge.is-ready { color: var(--positive); border-color: rgba(var(--positive-rgb), 0.24); background: var(--control-bg); }
+.discord-route-badge.is-attention { color: var(--warning); border-color: rgba(214, 173, 116, 0.22); background: var(--control-bg); }
+.discord-signal-route { display: grid; grid-template-columns: minmax(75px, 1fr) 32px minmax(75px, 1fr) 32px minmax(75px, 1fr) 32px minmax(75px, 1fr); align-items: center; gap: 8px; margin: 0 24px 20px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-deep); }
+.discord-route-node { min-width: 0; display: grid; justify-items: center; gap: 8px; color: var(--secondary); font-size: 12px; line-height: 16px; text-align: center; }
+.discord-route-icon { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; color: var(--secondary); background: var(--control-raised); }
+.discord-route-icon svg { stroke-width: 1.75; }
+.discord-route-node.is-mictune .discord-route-icon { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.22); background: var(--accent-surface); }
+.discord-route-node.is-bridge .discord-route-icon { color: var(--warning); }
+.discord-route-node.is-ready-node .discord-route-icon { color: var(--positive); border-color: rgba(var(--positive-rgb), 0.24); background: var(--control-bg); }
+.discord-route-node.is-ready-node { color: var(--positive); }
+.discord-route-link { min-width: 0; display: flex; align-items: center; color: var(--muted); }
+.discord-route-link i { height: 1px; flex: 1; background: var(--line-strong); }
+.discord-signal-route.is-ready .discord-route-link { color: var(--positive); }
+.discord-signal-route.is-ready .discord-route-link i { background: rgba(var(--positive-rgb), 0.32); }
+.discord-steps-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0 20px 20px; }
+.discord-step-card { min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--control-bg); transition: border-color 160ms ease, background-color 160ms ease; }
+.discord-step-card.is-complete { border-color: rgba(var(--positive-rgb), 0.22); }
+.discord-step-heading { min-height: 44px; display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.discord-step-number { width: 30px; height: 30px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--secondary); background: var(--control-raised); font-family: var(--mono); font-size: 11px; }
+.discord-step-card.is-complete .discord-step-number { color: var(--positive); border-color: rgba(var(--positive-rgb), 0.24); background: var(--control-bg); }
+.discord-step-heading h3 { color: var(--text); font-size: 13px; line-height: 18px; font-weight: 500; }
+.discord-step-heading p { margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 16px; }
+.discord-guide-label { display: block; margin: 0 0 8px; color: var(--secondary); font-size: 11px; line-height: 16px; }
+.discord-guide-select { height: 40px; margin-bottom: 0; }
+.discord-guide-select .dropdown-trigger { min-width: 0; padding: 0 12px; font-size: 12px; }
+.discord-guide-action { width: 100%; min-height: 40px; padding: 8px 12px; margin-top: 12px; font-size: 12px; line-height: 16px; white-space: normal; }
+.discord-step-hint { display: block; margin-top: 8px; color: var(--muted); font-size: 11px; line-height: 16px; }
+.discord-step-hint.is-good { color: var(--positive); }
+.discord-step-hint.is-warning { color: var(--warning); }
+.discord-step-hint.is-error { color: var(--danger); }
+.discord-route-status { min-width: 0; display: flex; align-items: flex-start; gap: 8px; padding: 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--secondary); background: var(--control-raised); }
+.discord-route-status > svg { flex: 0 0 auto; margin-top: 2px; stroke-width: 1.75; }
+.discord-route-status > span { min-width: 0; }
+.discord-route-status strong, .discord-route-status small { display: block; }
+.discord-route-status strong { color: var(--text); font-size: 12px; line-height: 17px; font-weight: 500; overflow-wrap: anywhere; }
+.discord-route-status small { margin-top: 4px; color: var(--secondary); font-size: 11px; line-height: 16px; }
+.discord-route-status.is-ready-status { color: var(--positive); border-color: rgba(var(--positive-rgb), 0.2); background: var(--control-bg); }
+.discord-route-status.is-warning-status { color: var(--warning); border-color: rgba(214, 173, 116, 0.2); background: var(--control-bg); }
+.discord-simple-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: discord-list; }
+.discord-simple-steps li { position: relative; padding-left: 24px; color: var(--secondary); font-size: 11px; line-height: 17px; counter-increment: discord-list; }
+.discord-simple-steps li::before { position: absolute; left: 0; top: 0; width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; color: var(--accent); background: var(--control-raised); content: counter(discord-list); font-family: var(--mono); font-size: 10px; }
+.discord-simple-steps strong { color: var(--text); font-weight: 500; }
+.discord-monitor-control { margin-bottom: 16px; }
+.discord-monitor-control > .discord-guide-action { margin-top: 0; }
+.discord-monitor-control > small { display: block; margin-top: 8px; color: var(--secondary); font-size: 11px; line-height: 16px; }
+.discord-os-details { padding: 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--control-raised); }
+.discord-os-details summary { margin-bottom: 8px; color: var(--secondary); font-size: 12px; line-height: 17px; cursor: pointer; }
+.discord-os-details[open] summary { color: var(--text); }
+.discord-os-details summary:focus-visible, .discord-troubleshooting summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.discord-os-details > small { display: block; margin-top: 12px; color: var(--secondary); font-size: 10px; line-height: 15px; }
+.discord-no-route-note, .discord-echo-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px 16px; margin: 0 20px 12px; border: 1px solid rgba(214, 173, 116, 0.2); border-radius: 10px; color: var(--warning); background: var(--control-bg); }
+.discord-no-route-note > svg, .discord-echo-note > svg { flex: 0 0 auto; margin-top: 2px; stroke-width: 1.75; }
+.discord-no-route-note p, .discord-echo-note p { color: var(--secondary); font-size: 11px; line-height: 17px; }
+.discord-no-route-note strong, .discord-echo-note strong { color: var(--warning); font-weight: 500; }
+.discord-echo-note { border-color: var(--line); color: var(--icon-secondary); }
+.discord-echo-note strong { color: var(--text); }
+.discord-troubleshooting { margin: 0 20px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--control-bg); }
+.discord-troubleshooting summary { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--secondary); font-size: 12px; line-height: 17px; list-style: none; cursor: pointer; }
+.discord-troubleshooting summary::-webkit-details-marker { display: none; }
+.discord-troubleshooting summary > svg { color: var(--secondary); stroke-width: 1.75; }
+.discord-troubleshooting-chevron { margin-left: auto; color: var(--muted); font-size: 16px; transition: transform 160ms ease; }
+.discord-troubleshooting[open] .discord-troubleshooting-chevron { transform: rotate(180deg); }
+.discord-troubleshooting-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 12px 12px; animation: details-reveal 180ms var(--ease) both; }
+.discord-troubleshooting-body > div { display: grid; gap: 4px; padding: 12px; border-radius: 8px; background: var(--control-raised); }
+.discord-troubleshooting-body strong { color: var(--text); font-size: 12px; line-height: 17px; font-weight: 500; }
+.discord-troubleshooting-body span { color: var(--secondary); font-size: 11px; line-height: 16px; }
+.discord-guide-footer { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 24px; border-top: 1px solid var(--line); color: var(--secondary); font-size: 11px; line-height: 16px; }
+.discord-guide-footer > span, .discord-refresh-link { display: inline-flex; align-items: center; gap: 8px; }
+.discord-guide-footer > span svg { color: var(--positive); }
+.discord-refresh-link { padding: 8px 0; border: 0; color: var(--secondary); background: transparent; font-size: 11px; line-height: 16px; cursor: pointer; }
+.discord-refresh-link:hover { color: var(--text); }
 .app-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .app-status-card { min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--control-bg); }
 .app-status-mark { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--secondary); background: var(--control-raised); }
@@ -777,6 +856,35 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .voice-neutral-hint svg { flex: 0 0 auto; color: var(--accent); }
 .voice-page-footnote { display: flex; align-items: flex-start; gap: 8px; margin: 14px 2px 0; color: var(--muted); font-size: 9px; line-height: 14px; }
 .voice-page-footnote > span { flex: 0 0 auto; color: var(--accent); }
+
+@media (max-width: 1120px) {
+  .discord-steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .discord-step-card:last-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 720px) {
+  .discord-guide-head { display: grid; gap: 12px; padding: 20px 16px 16px; }
+  .discord-guide-copy h2 { max-width: 560px; font-size: 20px; }
+  .discord-route-badge { width: max-content; max-width: 100%; }
+  .discord-signal-route { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 12px 16px; padding: 12px 8px; }
+  .discord-route-link { display: none; }
+  .discord-route-node { gap: 6px; font-size: 10px; line-height: 14px; }
+  .discord-route-icon { width: 32px; height: 32px; border-radius: 10px; }
+  .discord-steps-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 0 12px 12px; }
+  .discord-step-card:last-child { grid-column: auto; }
+  .discord-troubleshooting { margin-right: 12px; margin-left: 12px; }
+  .discord-troubleshooting-body { grid-template-columns: minmax(0, 1fr); }
+  .discord-no-route-note, .discord-echo-note { margin-right: 12px; margin-left: 12px; }
+  .discord-guide-footer { align-items: flex-start; padding: 12px 16px; }
+}
+
+@media (max-width: 420px) {
+  .discord-guide-copy h2 { font-size: 20px; }
+  .discord-guide-copy > p { font-size: 12px; line-height: 18px; }
+  .discord-step-card { padding: 12px; }
+  .discord-guide-footer { display: grid; gap: 8px; }
+  .discord-refresh-link { justify-self: start; }
+}
 
 @media (max-width: 1200px) {
   .voice-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

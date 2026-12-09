@@ -1,8 +1,8 @@
-import { AlertCircle, AudioLines, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal, Volume2, X } from 'lucide-react'
+import { AlertCircle, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice, CaptureSettings } from '../audio/types'
 import type { AppStatusSnapshot, InstallerDownloadStatus, RepositoryStatus, UpdateStatus } from '../update/types'
 import { Toggle } from '../components/Controls'
-import Dropdown, { type DropdownOption } from '../components/Dropdown'
+import DiscordSetupGuide, { type LinuxDiscordRouteState } from '../components/DiscordSetupGuide'
 import { APP_THEMES, type AppTheme } from '../theme'
 
 interface SettingsPageProps {
@@ -13,12 +13,18 @@ interface SettingsPageProps {
   captureSettings: CaptureSettings
   onCaptureSettingChange: <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => void
   connected: boolean
+  connecting: boolean
+  monitoring: boolean
   activeDeviceName: string
+  linuxDiscordRoute: LinuxDiscordRouteState
   theme: AppTheme
   onThemeChange: (theme: AppTheme) => void
   onSelectDevice: (deviceId: string) => void
   onSelectOutputDevice: (deviceId: string) => void
   onRefresh: () => void
+  onConnectMicrophone: () => void
+  onMonitoringChange: (enabled: boolean) => void
+  onPrepareLinuxRoute: () => void
   appStatus: AppStatusSnapshot
   statusRefreshing: boolean
   onRefreshStatus: () => void
@@ -27,9 +33,8 @@ interface SettingsPageProps {
   onCancelInstallerDownload: () => void
   onInstallUpdate: () => void
   onOpenWindowsSoundSettings: () => void
+  onOpenBlackHoleWebsite: () => void
 }
-
-const WINDOWS_SYSTEM_MIX_INPUT = /(stereo[\s_-]*mix|what\s+u\s+hear|wave[\s_-]*out[\s_-]*mix|стерео[\s_-]*микшер|стереомикшер|mixage\s+st[ée]r[ée]o)/i
 
 const platformName = () => {
   const platform = window.mictuner?.platform
@@ -114,7 +119,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, activeDeviceName, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onDownloadLatestInstaller, onCancelInstallerDownload, onInstallUpdate, onOpenWindowsSoundSettings }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onDownloadLatestInstaller, onCancelInstallerDownload, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -126,8 +131,6 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
     && !['checking', 'available', 'downloading', 'downloaded'].includes(appStatus.update.phase)
   const canDownloadManualUpdate = canOfferManualUpdate && Boolean(latestRelease?.installerUrl)
   const updateDownloaded = appStatus.update.phase === 'downloaded'
-  const isWindows = window.mictuner?.platform === 'win32'
-  const systemMixInputs = devices.filter((device) => WINDOWS_SYSTEM_MIX_INPUT.test(device.label))
   const captureProcessingActive = captureSettings.noiseSuppression || captureSettings.echoCancellation || captureSettings.autoGainControl
   const installerIsWorking = ['downloading', 'cancelling'].includes(appStatus.installerDownload.phase)
   const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking' || installerIsWorking
@@ -164,58 +167,26 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
       </div>
 
       <div className="settings-layout">
-        <section className="panel settings-panel">
-          <div className="settings-section-head">
-            <span className="settings-section-icon"><AudioLines size={17} /></span>
-            <div><h2>Входное устройство</h2><p>Источник, с которого MicTune получает звук</p></div>
-          </div>
-          <label className="field-label" htmlFor="settings-input">Микрофон</label>
-          <Dropdown
-            id="settings-input"
-            className="settings-device-select"
-            value={selectedDeviceId}
-            ariaLabel="Микрофон"
-            onChange={onSelectDevice}
-            options={[
-              { value: '', label: 'Системный микрофон', description: 'Устройство ввода по умолчанию' },
-              ...devices.filter((device) => device.deviceId).map((device): DropdownOption => ({
-                value: device.deviceId,
-                label: device.label,
-                description: 'Доступное устройство ввода',
-              })),
-            ]}
-          />
-          <div className="setting-inline-row">
-            <span className={`status-dot ${connected ? 'is-on' : ''}`} />
-            <span>{connected ? `Подключён: ${activeDeviceName}` : 'Подключение запрашивается при запуске студии'}</span>
-          </div>
-          <button className="button button-secondary refresh-button" onClick={onRefresh}><RefreshCw size={15} /> Обновить список устройств</button>
-        </section>
-
-        <section className="panel settings-panel">
-          <div className="settings-section-head">
-            <span className="settings-section-icon"><Volume2 size={17} /></span>
-            <div><h2>Выходное устройство</h2><p>Куда направлять обработанный голос</p></div>
-          </div>
-          <Dropdown
-            className="settings-device-select"
-            value={selectedOutputDeviceId}
-            ariaLabel="Устройство вывода обработанного звука"
-            onChange={onSelectOutputDevice}
-            options={[
-              { value: '', label: 'Системный выход', description: 'Обычные динамики или наушники' },
-              ...outputDevices.map((device): DropdownOption => ({
-                value: device.deviceId,
-                label: device.label,
-                description: 'Можно выбрать виртуальный аудиокабель',
-              })),
-            ]}
-          />
-          <div className="settings-note info-note">
-            <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Передача в Discord и другие приложения</strong><span>{isWindows ? 'В Windows сначала попробуйте Stereo Mix в инструкции ниже. Если его нет или нужен отдельный аудиоканал, потребуется виртуальный аудиодрайвер.' : 'Установите виртуальный аудиокабель, выберите его здесь, включите «Прослушивание» в студии, а в Discord выберите кабель как микрофон. Если кабеля нет в списке, подключите микрофон и обновите устройства.'}</span></div>
-          </div>
-        </section>
+        <DiscordSetupGuide
+          platform={window.mictuner?.platform}
+          inputDevices={devices}
+          outputDevices={outputDevices}
+          selectedInputDeviceId={selectedDeviceId}
+          selectedOutputDeviceId={selectedOutputDeviceId}
+          connected={connected}
+          connecting={connecting}
+          monitoring={monitoring}
+          activeDeviceName={activeDeviceName}
+          linuxRoute={linuxDiscordRoute}
+          onSelectInputDevice={onSelectDevice}
+          onSelectOutputDevice={onSelectOutputDevice}
+          onConnectMicrophone={onConnectMicrophone}
+          onMonitoringChange={onMonitoringChange}
+          onRefreshDevices={onRefresh}
+          onOpenWindowsSoundSettings={onOpenWindowsSoundSettings}
+          onOpenBlackHoleWebsite={onOpenBlackHoleWebsite}
+          onPrepareLinuxRoute={onPrepareLinuxRoute}
+        />
 
         <section className="panel settings-panel capture-settings-panel">
           <div className="settings-section-head">
@@ -238,51 +209,6 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           </div>
           <p className="capture-settings-footnote">Доступность зависит от микрофона и драйвера. MicTune может получить отказ, если устройство не поддерживает выбранную функцию.</p>
         </section>
-
-        {isWindows && (
-          <section className="panel settings-panel windows-loopback-panel">
-            <div className="settings-section-head">
-              <span className="settings-section-icon"><Headphones size={17} /></span>
-              <div><h2>Discord без отдельной программы</h2><p>Проверяем встроенный в драйвер Windows микшер записи</p></div>
-            </div>
-            {systemMixInputs.length > 0 ? (
-              <div className="settings-note positive-note">
-                <span className="note-icon"><Check size={15} /></span>
-                <div>
-                  <strong>Встроенный микшер найден</strong>
-                  <span>Устройство ввода: {systemMixInputs.map((device) => device.label).join(', ')}</span>
-                </div>
-              </div>
-            ) : (
-              <div className="settings-note warning-note">
-                <span className="note-icon"><AlertCircle size={15} /></span>
-                <div>
-                  <strong>Встроенный микшер не найден</strong>
-                  <span>На некоторых звуковых картах есть Stereo Mix («Стерео микшер»). Он позволяет Discord захватывать воспроизводимый звук без отдельной программы.</span>
-                </div>
-              </div>
-            )}
-            <ol className="windows-loopback-steps">
-              {systemMixInputs.length > 0 ? (
-                <>
-                  <li>В MicTune включите «Прослушивание» и направьте звук на выход, связанный с этим микшером.</li>
-                  <li>В Discord откройте «Голос и видео» и выберите найденный микшер как устройство ввода.</li>
-                </>
-              ) : (
-                <>
-                  <li>Откройте параметры звука Windows и перейдите в «Дополнительные параметры звука» → «Запись».</li>
-                  <li>В контекстном меню списка включите показ отключённых устройств, затем включите Stereo Mix, если он есть.</li>
-                  <li>Вернитесь сюда и нажмите «Обновить список устройств» в секции входа.</li>
-                </>
-              )}
-            </ol>
-            <p className="windows-loopback-caution">Stereo Mix захватывает весь звук с выбранного выхода Windows, включая уведомления и звук собеседника. Чтобы не отправлять его обратно в Discord, выберите для воспроизведения Discord отдельное устройство; наушники предотвращают только акустическое эхо.</p>
-            <button type="button" className="button button-secondary windows-sound-settings-button" onClick={onOpenWindowsSoundSettings}>
-              <ExternalLink size={14} /> Открыть параметры звука Windows
-            </button>
-            <p className="windows-loopback-footnote">Stereo Mix зависит от драйвера звуковой карты и есть не на каждом компьютере. Если его нет, для отдельного виртуального микрофона потребуется подписанный Windows-драйвер.</p>
-          </section>
-        )}
 
         <section className="panel settings-panel">
           <div className="settings-section-head">
@@ -464,7 +390,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Выход MicTune можно направить в другие приложения</strong><span>Discord и похожие приложения принимают звук через виртуальное аудиоустройство, которое нужно установить отдельно</span></div>
+            <div><strong>Настройка Discord — выше</strong><span>Windows: Stereo Mix, если он уже есть. Linux: MicTune создаст маршрут через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

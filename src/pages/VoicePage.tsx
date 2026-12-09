@@ -176,7 +176,7 @@ export default function VoicePage({
         </div>
       </section>
 
-      <div className="voice-page-footnote"><span><Waves size={14} /></span>Голосовые эффекты обрабатываются локально. Для передачи звука используйте встроенный Stereo Mix Windows, если он доступен, или выберите виртуальный аудиовыход в настройках.</div>
+      <div className="voice-page-footnote"><span><Waves size={14} /></span>Голос обрабатывается на компьютере. Чтобы отправить его в Discord, откройте Настройки → карточку Discord и выполните шаги для вашей системы.</div>
     </div>
   )
 }

@@ -8,7 +8,7 @@
    npm version patch --no-git-tag-version
    ```
 
-2. Проверьте сборку (`npm run check` и `npm run build`), сохраните изменения в коммите и включите их в `main`.
+2. Проверьте тесты и сборку (`npm test`, `npm run check` и `npm run build`), сохраните изменения в коммите и включите их в `main`.
 3. Опубликуйте GitHub Release с тегом, совпадающим с версией пакета. Например, для версии `1.0.1`:
 
    ```bash
