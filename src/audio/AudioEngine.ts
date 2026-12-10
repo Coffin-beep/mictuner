@@ -60,6 +60,26 @@ export class AudioEngine {
   private radioLowPass: BiquadFilterNode | null = null
   private radioShaper: WaveShaperNode | null = null
   private radioWetGain: GainNode | null = null
+  private pitchShifter: AudioWorkletNode | null = null
+  private pitchFallback: BiquadFilterNode | null = null
+  private pitchWetGain: GainNode | null = null
+  private telephoneHighPass: BiquadFilterNode | null = null
+  private telephoneLowPass: BiquadFilterNode | null = null
+  private telephoneShaper: WaveShaperNode | null = null
+  private telephoneWetGain: GainNode | null = null
+  private megaphoneHighPass: BiquadFilterNode | null = null
+  private megaphoneLowPass: BiquadFilterNode | null = null
+  private megaphonePresence: BiquadFilterNode | null = null
+  private megaphoneShaper: WaveShaperNode | null = null
+  private megaphoneWetGain: GainNode | null = null
+  private echoDelay: DelayNode | null = null
+  private echoFeedbackGain: GainNode | null = null
+  private echoLowPass: BiquadFilterNode | null = null
+  private echoWetGain: GainNode | null = null
+  private alienModulator: GainNode | null = null
+  private alienOscillator: OscillatorNode | null = null
+  private alienShaper: WaveShaperNode | null = null
+  private alienWetGain: GainNode | null = null
   private processedPathGain: GainNode | null = null
   private bypassPathGain: GainNode | null = null
   private bypassEnabled = false
@@ -149,6 +169,24 @@ export class AudioEngine {
     const context = new AudioContext({ latencyHint: 'interactive' })
     await context.resume()
 
+    let pitchShifter: AudioWorkletNode | null = null
+    if (context.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+      try {
+        const workletUrl = new URL(`${import.meta.env.BASE_URL}audio/pitch-shifter-processor.js`, window.location.href)
+        await context.audioWorklet.addModule(workletUrl.href)
+        pitchShifter = new AudioWorkletNode(context, 'mictune-pitch-shifter', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          channelCount: 2,
+          channelCountMode: 'max',
+        })
+      } catch {
+        // Other voice effects still work if the runtime cannot load AudioWorklet modules.
+        pitchShifter = null
+      }
+    }
+
     const source = context.createMediaStreamSource(stream)
     const inputGain = context.createGain()
     const inputAnalyser = context.createAnalyser()
@@ -168,6 +206,25 @@ export class AudioEngine {
     const radioLowPass = context.createBiquadFilter()
     const radioShaper = context.createWaveShaper()
     const radioWetGain = context.createGain()
+    const pitchFallback = context.createBiquadFilter()
+    const pitchWetGain = context.createGain()
+    const telephoneHighPass = context.createBiquadFilter()
+    const telephoneLowPass = context.createBiquadFilter()
+    const telephoneShaper = context.createWaveShaper()
+    const telephoneWetGain = context.createGain()
+    const megaphoneHighPass = context.createBiquadFilter()
+    const megaphoneLowPass = context.createBiquadFilter()
+    const megaphonePresence = context.createBiquadFilter()
+    const megaphoneShaper = context.createWaveShaper()
+    const megaphoneWetGain = context.createGain()
+    const echoDelay = context.createDelay(0.8)
+    const echoFeedbackGain = context.createGain()
+    const echoLowPass = context.createBiquadFilter()
+    const echoWetGain = context.createGain()
+    const alienModulator = context.createGain()
+    const alienOscillator = context.createOscillator()
+    const alienShaper = context.createWaveShaper()
+    const alienWetGain = context.createGain()
     const processedPathGain = context.createGain()
     const bypassPathGain = context.createGain()
     const outputGain = context.createGain()
@@ -178,6 +235,7 @@ export class AudioEngine {
     monitorGain.gain.value = 0
     voiceDryGain.gain.value = 1
     robotModulator.gain.value = 0
+    alienModulator.gain.value = 0
     robotWetGain.gain.value = 0
     radioWetGain.gain.value = 0
     processedPathGain.gain.value = this.bypassEnabled ? 0 : 1
@@ -208,6 +266,38 @@ export class AudioEngine {
     radioLowPass.frequency.value = voiceSettings.radioToneHz
     radioShaper.curve = makeSaturationCurve(36)
     radioShaper.oversample = '2x'
+    pitchFallback.type = 'lowshelf'
+    pitchFallback.frequency.value = 180
+    pitchFallback.gain.value = 4
+    telephoneHighPass.type = 'highpass'
+    telephoneHighPass.frequency.value = 320
+    telephoneLowPass.type = 'lowpass'
+    telephoneLowPass.frequency.value = voiceSettings.toneHz
+    telephoneShaper.curve = makeSaturationCurve(16)
+    telephoneShaper.oversample = '2x'
+    megaphoneHighPass.type = 'highpass'
+    megaphoneHighPass.frequency.value = 520
+    megaphoneLowPass.type = 'lowpass'
+    megaphoneLowPass.frequency.value = 5600
+    megaphonePresence.type = 'peaking'
+    megaphonePresence.frequency.value = 1450
+    megaphonePresence.Q.value = 0.8
+    megaphonePresence.gain.value = 8
+    megaphoneShaper.curve = makeSaturationCurve(56)
+    megaphoneShaper.oversample = '2x'
+    echoDelay.delayTime.value = voiceSettings.echoDelayMs / 1000
+    echoFeedbackGain.gain.value = 0
+    echoLowPass.type = 'lowpass'
+    echoLowPass.frequency.value = 4200
+    pitchWetGain.gain.value = 0
+    telephoneWetGain.gain.value = 0
+    megaphoneWetGain.gain.value = 0
+    echoWetGain.gain.value = 0
+    alienWetGain.gain.value = 0
+    alienOscillator.type = 'sine'
+    alienOscillator.frequency.value = 38
+    alienShaper.curve = makeSaturationCurve(52)
+    alienShaper.oversample = '2x'
 
     source.connect(inputGain)
     inputGain.connect(inputAnalyser)
@@ -230,6 +320,32 @@ export class AudioEngine {
     radioLowPass.connect(radioShaper)
     radioShaper.connect(radioWetGain)
     radioWetGain.connect(processedPathGain)
+    const pitchSource: AudioNode = pitchShifter ?? pitchFallback
+    compressor.connect(pitchSource)
+    pitchSource.connect(pitchWetGain)
+    pitchSource.connect(alienModulator)
+    alienOscillator.connect(alienModulator.gain)
+    alienModulator.connect(alienShaper)
+    alienShaper.connect(alienWetGain)
+    pitchWetGain.connect(processedPathGain)
+    alienWetGain.connect(processedPathGain)
+    compressor.connect(telephoneHighPass)
+    telephoneHighPass.connect(telephoneLowPass)
+    telephoneLowPass.connect(telephoneShaper)
+    telephoneShaper.connect(telephoneWetGain)
+    telephoneWetGain.connect(processedPathGain)
+    compressor.connect(megaphoneHighPass)
+    megaphoneHighPass.connect(megaphoneLowPass)
+    megaphoneLowPass.connect(megaphonePresence)
+    megaphonePresence.connect(megaphoneShaper)
+    megaphoneShaper.connect(megaphoneWetGain)
+    megaphoneWetGain.connect(processedPathGain)
+    compressor.connect(echoDelay)
+    echoDelay.connect(echoFeedbackGain)
+    echoFeedbackGain.connect(echoDelay)
+    echoDelay.connect(echoLowPass)
+    echoLowPass.connect(echoWetGain)
+    echoWetGain.connect(processedPathGain)
     inputGain.connect(bypassPathGain)
     processedPathGain.connect(outputGain)
     bypassPathGain.connect(outputGain)
@@ -238,6 +354,7 @@ export class AudioEngine {
     monitorGain.connect(context.destination)
     outputGain.connect(recordDestination)
     robotOscillator.start()
+    alienOscillator.start()
 
     this.context = context
     this.stream = stream
@@ -261,6 +378,26 @@ export class AudioEngine {
     this.radioLowPass = radioLowPass
     this.radioShaper = radioShaper
     this.radioWetGain = radioWetGain
+    this.pitchShifter = pitchShifter
+    this.pitchFallback = pitchFallback
+    this.pitchWetGain = pitchWetGain
+    this.telephoneHighPass = telephoneHighPass
+    this.telephoneLowPass = telephoneLowPass
+    this.telephoneShaper = telephoneShaper
+    this.telephoneWetGain = telephoneWetGain
+    this.megaphoneHighPass = megaphoneHighPass
+    this.megaphoneLowPass = megaphoneLowPass
+    this.megaphonePresence = megaphonePresence
+    this.megaphoneShaper = megaphoneShaper
+    this.megaphoneWetGain = megaphoneWetGain
+    this.echoDelay = echoDelay
+    this.echoFeedbackGain = echoFeedbackGain
+    this.echoLowPass = echoLowPass
+    this.echoWetGain = echoWetGain
+    this.alienModulator = alienModulator
+    this.alienOscillator = alienOscillator
+    this.alienShaper = alienShaper
+    this.alienWetGain = alienWetGain
     this.processedPathGain = processedPathGain
     this.bypassPathGain = bypassPathGain
     this.outputGain = outputGain
@@ -376,6 +513,10 @@ export class AudioEngine {
       try { this.robotOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
       this.robotOscillator = null
     }
+    if (this.alienOscillator) {
+      try { this.alienOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
+      this.alienOscillator = null
+    }
     const audioContext = this.context
     this.context = null
     if (audioContext) await audioContext.close().catch(() => undefined)
@@ -397,6 +538,25 @@ export class AudioEngine {
     this.radioLowPass = null
     this.radioShaper = null
     this.radioWetGain = null
+    this.pitchShifter = null
+    this.pitchFallback = null
+    this.pitchWetGain = null
+    this.telephoneHighPass = null
+    this.telephoneLowPass = null
+    this.telephoneShaper = null
+    this.telephoneWetGain = null
+    this.megaphoneHighPass = null
+    this.megaphoneLowPass = null
+    this.megaphonePresence = null
+    this.megaphoneShaper = null
+    this.megaphoneWetGain = null
+    this.echoDelay = null
+    this.echoFeedbackGain = null
+    this.echoLowPass = null
+    this.echoWetGain = null
+    this.alienModulator = null
+    this.alienShaper = null
+    this.alienWetGain = null
     this.processedPathGain = null
     this.bypassPathGain = null
     this.outputGain = null
@@ -438,17 +598,40 @@ export class AudioEngine {
     const mix = settings.mode === 'natural' ? 0 : Math.max(0, Math.min(1, settings.mix / 100))
     const robotMix = settings.mode === 'robot' ? mix : 0
     const radioMix = settings.mode === 'radio' ? mix : 0
+    const pitchMix = settings.mode === 'deep' || settings.mode === 'chipmunk' ? mix : 0
+    const alienMix = settings.mode === 'alien' ? mix : 0
+    const telephoneMix = settings.mode === 'telephone' ? mix : 0
+    const megaphoneMix = settings.mode === 'megaphone' ? mix : 0
+    const echoMix = settings.mode === 'echo' ? mix : 0
+    const maxToneHz = this.context.sampleRate * 0.45
+    const toneHz = Math.max(1_600, Math.min(maxToneHz, settings.toneHz))
+    const pitchSemitones = Math.max(-12, Math.min(12, settings.pitchSemitones))
 
     this.voiceDryGain?.gain.setTargetAtTime(1 - mix, now, 0.025)
     this.robotWetGain?.gain.setTargetAtTime(robotMix, now, 0.025)
     this.radioWetGain?.gain.setTargetAtTime(radioMix, now, 0.025)
+    this.pitchWetGain?.gain.setTargetAtTime(pitchMix, now, 0.025)
+    this.alienWetGain?.gain.setTargetAtTime(alienMix, now, 0.025)
+    this.telephoneWetGain?.gain.setTargetAtTime(telephoneMix, now, 0.025)
+    this.megaphoneWetGain?.gain.setTargetAtTime(megaphoneMix, now, 0.025)
+    this.echoWetGain?.gain.setTargetAtTime(echoMix, now, 0.025)
+
     this.robotOscillator?.frequency.setTargetAtTime(Math.max(20, Math.min(140, settings.robotFrequencyHz)), now, 0.04)
+    this.alienOscillator?.frequency.setTargetAtTime(Math.max(20, Math.min(140, settings.robotFrequencyHz * 0.78)), now, 0.04)
     if (this.robotShaper) this.robotShaper.curve = makeSaturationCurve(settings.robotDrive)
-    this.radioLowPass?.frequency.setTargetAtTime(
-      Math.max(1200, Math.min(this.context.sampleRate * 0.45, settings.radioToneHz)),
-      now,
-      0.04,
-    )
+    if (this.alienShaper) this.alienShaper.curve = makeSaturationCurve(Math.min(100, settings.robotDrive + 18))
+    if (this.telephoneShaper) this.telephoneShaper.curve = makeSaturationCurve(12 + settings.robotDrive * 0.42)
+    if (this.megaphoneShaper) this.megaphoneShaper.curve = makeSaturationCurve(settings.robotDrive)
+
+    this.radioLowPass?.frequency.setTargetAtTime(Math.max(1_200, Math.min(maxToneHz, settings.radioToneHz)), now, 0.04)
+    this.telephoneLowPass?.frequency.setTargetAtTime(Math.max(1_600, Math.min(5_000, toneHz)), now, 0.04)
+    this.megaphoneLowPass?.frequency.setTargetAtTime(Math.max(2_800, Math.min(8_000, toneHz)), now, 0.04)
+    this.echoLowPass?.frequency.setTargetAtTime(Math.max(1_600, Math.min(maxToneHz, toneHz)), now, 0.04)
+    this.echoDelay?.delayTime.setTargetAtTime(Math.max(80, Math.min(650, settings.echoDelayMs)) / 1000, now, 0.04)
+    this.echoFeedbackGain?.gain.setTargetAtTime(Math.max(0, Math.min(0.72, settings.echoFeedback / 100)), now, 0.04)
+    this.pitchFallback?.gain.setTargetAtTime(Math.max(0, Math.min(9, Math.abs(pitchSemitones) * 0.55)), now, 0.04)
+    if (this.pitchFallback) this.pitchFallback.type = pitchSemitones < 0 ? 'lowshelf' : 'highshelf'
+    this.pitchShifter?.parameters.get('semitones')?.setTargetAtTime(pitchSemitones, now, 0.04)
   }
 
   private startMeterLoop() {

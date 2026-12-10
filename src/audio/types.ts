@@ -26,7 +26,19 @@ export interface CaptureSettings {
   autoGainControl: boolean
 }
 
-export type VoiceEffectMode = 'natural' | 'robot' | 'radio'
+export const VOICE_EFFECT_MODES = [
+  'natural',
+  'robot',
+  'radio',
+  'deep',
+  'chipmunk',
+  'alien',
+  'telephone',
+  'megaphone',
+  'echo',
+] as const
+
+export type VoiceEffectMode = typeof VOICE_EFFECT_MODES[number]
 
 export interface VoiceSettings {
   mode: VoiceEffectMode
@@ -34,6 +46,10 @@ export interface VoiceSettings {
   robotFrequencyHz: number
   robotDrive: number
   radioToneHz: number
+  pitchSemitones: number
+  toneHz: number
+  echoDelayMs: number
+  echoFeedback: number
 }
 
 export interface AudioInputDevice {
@@ -83,10 +99,14 @@ export const DEFAULT_CAPTURE_SETTINGS: CaptureSettings = {
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   mode: 'natural',
-  mix: 82,
+  mix: 78,
   robotFrequencyHz: 48,
   robotDrive: 28,
   radioToneHz: 2800,
+  pitchSemitones: -5,
+  toneHz: 3400,
+  echoDelayMs: 280,
+  echoFeedback: 28,
 }
 
 export const EMPTY_METER: AudioMeterSnapshot = {

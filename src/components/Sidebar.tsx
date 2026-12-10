@@ -23,7 +23,7 @@ export default function Sidebar({ view, onNavigate, connected, activeDeviceName 
         <span className="brand-mark"><AudioLines size={18} strokeWidth={1.8} /></span>
         <div>
           <span className="sidebar-brand-name">MicTune</span>
-          <span className="sidebar-brand-caption">студия звука</span>
+          <span className="sidebar-brand-caption">VOICE WORKSPACE</span>
         </div>
       </div>
 
@@ -57,7 +57,7 @@ export default function Sidebar({ view, onNavigate, connected, activeDeviceName 
 
       <div className="sidebar-footnote">
         <span className="footnote-line"><span>Движок</span><span>Web Audio</span></span>
-        <span className="footnote-line"><span>Версия</span><span>{window.mictuner?.version ?? '1.0.0'}</span></span>
+        <span className="footnote-line"><span>Версия</span><span>{window.mictuner?.version ?? '1.5.0'}</span></span>
       </div>
     </aside>
   )

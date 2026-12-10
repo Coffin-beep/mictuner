@@ -1,11 +1,7 @@
 const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell } = require('electron')
 const { autoUpdater } = require('electron-updater')
-const { randomUUID } = require('node:crypto')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
-const fs = require('node:fs')
-const { Readable, Transform } = require('node:stream')
-const { pipeline } = require('node:stream/promises')
 const path = require('node:path')
 const execFileAsync = promisify(execFile)
 const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio } = require('./discord-audio.cjs')
@@ -17,8 +13,6 @@ let updateStartupTimer
 let updateCheckInterval
 let updateCheckInFlight = null
 let repositoryCheckInFlight = null
-let installerDownloadInFlight = null
-let installerDownloadController = null
 let linuxDiscordAudioModuleId = null
 let repositoryCheckedAtMs = 0
 
@@ -41,12 +35,6 @@ let repositoryStatus = {
   checkedAt: null,
   error: null,
 }
-let installerDownloadStatus = {
-  phase: 'idle',
-  progress: null,
-  fileName: null,
-  error: null,
-}
 
 function getAppStatus() {
   return {
@@ -55,7 +43,6 @@ function getAppStatus() {
       ...repositoryStatus,
       latestRelease: repositoryStatus.latestRelease ? { ...repositoryStatus.latestRelease } : null,
     },
-    installerDownload: { ...installerDownloadStatus },
   }
 }
 
@@ -75,168 +62,9 @@ function setRepositoryStatus(nextStatus) {
   publishAppStatus()
 }
 
-function setInstallerDownloadStatus(nextStatus) {
-  installerDownloadStatus = { ...installerDownloadStatus, ...nextStatus }
-  publishAppStatus()
-}
-
 function getReleasePageUrl(tagName) {
   if (typeof tagName !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tagName)) return RELEASES_PAGE_URL
   return `https://github.com/Coffin-beep/mictuner/releases/tag/${encodeURIComponent(tagName)}`
-}
-
-function getReleaseInstallerName(tagName) {
-  if (typeof tagName !== 'string' || !/^v?\d+\.\d+\.\d+$/.test(tagName)) return null
-  const version = tagName.replace(/^v/, '')
-  return process.platform === 'win32'
-    ? `MicTune.Setup.${version}.exe`
-    : process.platform === 'darwin'
-      ? `MicTune-${version}-universal.dmg`
-      : process.platform === 'linux'
-        ? `MicTune-${version}.AppImage`
-        : null
-}
-
-function getReleaseInstallerUrl(release) {
-  const tagName = release?.tag_name
-  const installerName = getReleaseInstallerName(tagName)
-  if (!installerName || !Array.isArray(release.assets)) return null
-
-  const asset = release.assets.find((candidate) => candidate?.name === installerName && typeof candidate.browser_download_url === 'string')
-  if (!asset) return null
-
-  try {
-    const downloadUrl = new URL(asset.browser_download_url)
-    const expectedPath = `/Coffin-beep/mictuner/releases/download/${tagName}/${installerName}`
-    if (downloadUrl.protocol !== 'https:' || downloadUrl.hostname !== 'github.com' || downloadUrl.pathname !== expectedPath) return null
-    return downloadUrl.toString()
-  } catch {
-    return null
-  }
-}
-
-function getUniqueDownloadPath(fileName) {
-  const downloadDirectory = app.getPath('downloads')
-  const { name, ext } = path.parse(fileName)
-  let candidate = path.join(downloadDirectory, fileName)
-  let suffix = 1
-  while (fs.existsSync(candidate)) {
-    candidate = path.join(downloadDirectory, `${name} (${suffix})${ext}`)
-    suffix += 1
-  }
-  return candidate
-}
-
-async function downloadLatestInstaller() {
-  if (installerDownloadInFlight) return installerDownloadInFlight
-
-  const controller = new AbortController()
-  installerDownloadController = controller
-  const downloadTask = (async () => {
-    const release = repositoryStatus.latestRelease
-    const installerUrl = release?.installerUrl
-    const fileName = getReleaseInstallerName(release?.tagName)
-
-    let partialPath = null
-    try {
-      if (!installerUrl || !fileName) {
-        throw new Error('Прямой установщик для этой системы не найден. Откройте страницу всех релизов GitHub.')
-      }
-
-      setInstallerDownloadStatus({ phase: 'downloading', progress: 0, fileName, error: null })
-      await fs.promises.mkdir(app.getPath('downloads'), { recursive: true })
-      const destinationPath = getUniqueDownloadPath(fileName)
-      partialPath = path.join(app.getPath('downloads'), `.${path.basename(destinationPath)}.${randomUUID()}.part`)
-
-      const response = await fetch(installerUrl, {
-        headers: {
-          Accept: 'application/octet-stream',
-          'User-Agent': `MicTune/${app.getVersion()}`,
-        },
-        signal: controller.signal,
-      })
-      if (!response.ok) throw new Error(`GitHub вернул HTTP ${response.status}.`)
-      if (!response.body) throw new Error('GitHub не передал файл установщика.')
-      const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
-      if (contentType === 'text/html' || contentType === 'application/xhtml+xml') {
-        throw new Error('Вместо установщика GitHub вернул веб-страницу. Откройте страницу релизов и попробуйте позже.')
-      }
-
-      const finalUrl = new URL(response.url || installerUrl)
-      const isGithubHost = finalUrl.hostname === 'github.com'
-        || finalUrl.hostname === 'githubusercontent.com'
-        || finalUrl.hostname.endsWith('.githubusercontent.com')
-      if (finalUrl.protocol !== 'https:' || !isGithubHost) {
-        throw new Error('Ссылка установщика переадресовала на неизвестный сервер.')
-      }
-
-      const contentLength = Number(response.headers.get('content-length'))
-      const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null
-      setInstallerDownloadStatus({ progress: totalBytes ? 0 : null })
-      let downloadedBytes = 0
-      let publishedProgress = -1
-      const progressTransform = new Transform({
-        transform(chunk, _encoding, callback) {
-          downloadedBytes += chunk.length
-          if (totalBytes) {
-            const progress = Math.min(99, Math.floor((downloadedBytes / totalBytes) * 100))
-            if (progress !== publishedProgress) {
-              publishedProgress = progress
-              setInstallerDownloadStatus({ progress })
-            }
-          }
-          callback(null, chunk)
-        },
-      })
-
-      await pipeline(
-        Readable.fromWeb(response.body),
-        progressTransform,
-        fs.createWriteStream(partialPath, { flags: 'wx' }),
-      )
-      if (controller.signal.aborted) throw new Error('Загрузка отменена.')
-
-      const downloadedFile = await fs.promises.stat(partialPath)
-      if (downloadedFile.size === 0 || (totalBytes && downloadedFile.size !== totalBytes)) {
-        throw new Error('Загруженный файл неполный. Попробуйте ещё раз.')
-      }
-      if (process.platform === 'linux') await fs.promises.chmod(partialPath, 0o755)
-      if (controller.signal.aborted) throw new Error('Загрузка отменена.')
-      await fs.promises.rename(partialPath, destinationPath)
-      partialPath = null
-
-      setInstallerDownloadStatus({ phase: 'downloaded', progress: 100, fileName: path.basename(destinationPath), error: null })
-      try { shell.showItemInFolder(destinationPath) } catch (error) {
-        console.warn('Не удалось открыть папку с установщиком MicTune:', error?.message ?? String(error))
-      }
-      return { fileName: path.basename(destinationPath) }
-    } catch (error) {
-      if (partialPath) await fs.promises.rm(partialPath, { force: true }).catch(() => undefined)
-      if (controller.signal.aborted) {
-        setInstallerDownloadStatus({ phase: 'cancelled', progress: null, error: null })
-        return { fileName: null, cancelled: true }
-      }
-
-      const message = error instanceof Error ? error.message : 'Неизвестная ошибка загрузки.'
-      setInstallerDownloadStatus({ phase: 'error', progress: null, fileName: fileName ?? null, error: message })
-      throw new Error(`Не удалось скачать установщик MicTune. ${message}`)
-    }
-  })()
-  installerDownloadInFlight = downloadTask
-
-  try {
-    return await downloadTask
-  } finally {
-    if (installerDownloadInFlight === downloadTask) installerDownloadInFlight = null
-    if (installerDownloadController === controller) installerDownloadController = null
-  }
-}
-
-function cancelInstallerDownload() {
-  if (!installerDownloadController || installerDownloadStatus.phase !== 'downloading') return false
-  setInstallerDownloadStatus({ phase: 'cancelling' })
-  installerDownloadController.abort()
-  return true
 }
 
 async function setupLinuxDiscordAudio() {
@@ -287,7 +115,6 @@ async function refreshRepositoryStatus(force = false) {
         latestRelease: {
           tagName: latestRelease.tag_name,
           url: getReleasePageUrl(latestRelease.tag_name),
-          installerUrl: getReleaseInstallerUrl(latestRelease),
           publishedAt: latestRelease.published_at ?? null,
           prerelease: Boolean(latestRelease.prerelease),
         },
@@ -474,10 +301,10 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
-    minWidth: 1024,
-    minHeight: 720,
+    minWidth: 880,
+    minHeight: 660,
     show: false,
-    backgroundColor: '#151813',
+    backgroundColor: '#0d1319',
     title: 'MicTune',
     autoHideMenuBar: true,
     frame: false,
@@ -533,8 +360,6 @@ app.whenReady().then(() => {
   ipcMain.handle('mictuner:status:get', () => getAppStatus())
   ipcMain.handle('mictuner:status:refresh', () => refreshAppStatus(true))
   ipcMain.handle('mictuner:releases:open', () => shell.openExternal(RELEASES_PAGE_URL))
-  ipcMain.handle('mictuner:releases:download-installer', () => downloadLatestInstaller())
-  ipcMain.handle('mictuner:releases:cancel-installer-download', () => cancelInstallerDownload())
   ipcMain.handle('mictuner:update:install', () => {
     if (!app.isPackaged || updateStatus.phase !== 'downloaded') {
       throw new Error('No downloaded application update is ready to install')

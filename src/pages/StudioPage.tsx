@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import {
   Activity,
+  ArrowRight,
   Check,
   ChevronDown,
   CircleHelp,
@@ -11,12 +12,15 @@ import {
   Redo2,
   Save,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Undo2,
+  Volume2,
   Waves,
 } from 'lucide-react'
-import type { AudioInputDevice, AudioMeterSnapshot, ProcessingSettings } from '../audio/types'
+import type { AudioInputDevice, AudioMeterSnapshot, AudioOutputDevice, ProcessingSettings } from '../audio/types'
 import { DEFAULT_SETTINGS } from '../audio/types'
+import { findWindowsVirtualCable, isVirtualCablePlaybackDevice } from '../audio/device-routing.mjs'
 import { formatDb, LevelMeter, RangeControl, Toggle, WaveformCanvas } from '../components/Controls'
 import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import type { Profile } from '../profiles'
@@ -34,8 +38,12 @@ interface StudioPageProps {
   onUndo: () => void
   onRedo: () => void
   devices: AudioInputDevice[]
+  outputDevices: AudioOutputDevice[]
   selectedDeviceId: string
+  selectedOutputDeviceId: string
   onSelectDevice: (id: string) => void
+  onSelectOutputDevice: (id: string) => void
+  onAutoLevel: () => void
   connected: boolean
   connecting: boolean
   activeDeviceName: string
@@ -68,8 +76,12 @@ export default function StudioPage({
   onUndo,
   onRedo,
   devices,
+  outputDevices,
   selectedDeviceId,
+  selectedOutputDeviceId,
   onSelectDevice,
+  onSelectOutputDevice,
+  onAutoLevel,
   connected,
   connecting,
   activeDeviceName,
@@ -90,6 +102,20 @@ export default function StudioPage({
   const [showMonitoringHint, setShowMonitoringHint] = useState(false)
   const levelText = connected ? formatDb(snapshot.inputDb) : '−∞ dB'
   const outputLevelText = connected ? formatDb(snapshot.outputDb).replace(' dB', ' dBFS') : '−∞ dBFS'
+  const cableOutput = findWindowsVirtualCable(devices, outputDevices).micTuneOutput
+  const selectedOutputLabel = outputDevices.find((device) => device.deviceId === selectedOutputDeviceId)?.label ?? ''
+  const isCableOutputSelected = isVirtualCablePlaybackDevice(selectedOutputLabel)
+  const isWindows = window.mictuner?.platform === 'win32'
+  const outputOptions: DropdownOption[] = [
+    { value: '', label: 'Системный выход', description: 'Обычные наушники или динамики' },
+    ...outputDevices.map((device) => ({
+      value: device.deviceId,
+      label: device.label,
+      description: isVirtualCablePlaybackDevice(device.label)
+        ? 'VB-CABLE: обработанный голос можно выбрать в Discord'
+        : 'Куда MicTune отправляет обработанный голос',
+    })),
+  ]
   const eqValues = useMemo(() => [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir], [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir])
   const eqPath = useMemo(() => {
     const values = [0, settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir, 0]
@@ -179,7 +205,10 @@ export default function StudioPage({
               <span className="card-icon"><Waves size={17} /></span>
               <div><h2>Уровень входа</h2><p>После усиления · до эффектов</p></div>
             </div>
-            <button className="help-button" onClick={() => setShowMonitoringHint(!showMonitoringHint)} aria-label="Информация об уровне" title="Информация об уровне"><CircleHelp size={16} /></button>
+            <div className="level-heading-actions">
+              <button className="auto-level-button" onClick={onAutoLevel} disabled={!connected || !Number.isFinite(snapshot.peakDb)} title="Скажите фразу: MicTune подберёт усиление для пиков около −12 dBFS"><Sparkles size={13} /> Автоуровень</button>
+              <button className="help-button" onClick={() => setShowMonitoringHint(!showMonitoringHint)} aria-label="Информация об уровне" title="Информация об уровне"><CircleHelp size={16} /></button>
+            </div>
           </div>
           {showMonitoringHint && <div className="inline-hint">Подстройте усиление так, чтобы пики речи держались примерно между −12 и −6 dBFS</div>}
           <div className="input-level-display">
@@ -187,6 +216,25 @@ export default function StudioPage({
             <LevelMeter db={snapshot.peakDb} active={connected} />
           </div>
           <div className="output-level-readout"><span>{processingBypassed ? 'Без эффектов' : 'После эффектов'}</span><strong>{outputLevelText}</strong></div>
+          <div className={`studio-output-routing ${isCableOutputSelected ? 'is-cable-selected' : ''}`}>
+            <div className="studio-output-routing-heading">
+              <span className="studio-output-routing-icon"><Volume2 size={14} /></span>
+              <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'}</small></div>
+            </div>
+            <Dropdown
+              className="studio-output-select"
+              value={selectedOutputDeviceId}
+              ariaLabel="Выбрать выход обработанного сигнала"
+              onChange={onSelectOutputDevice}
+              options={outputOptions}
+            />
+            {isWindows && cableOutput && (
+              <div className="studio-cable-tip">
+                <span>{isCableOutputSelected ? 'Discord: выберите CABLE Output' : 'Нет Stereo Mix? Используйте VB-CABLE.'}</span>
+                {!isCableOutputSelected && <button type="button" onClick={() => onSelectOutputDevice(cableOutput.deviceId)}>Выбрать кабель<ArrowRight size={12} /></button>}
+              </div>
+            )}
+          </div>
           <RangeControl
             label="Усиление входа"
             value={settings.gainDb}
