@@ -1,6 +1,6 @@
-import { AlertCircle, Check, Download, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
+import { AlertCircle, Check, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice, CaptureSettings } from '../audio/types'
-import type { AppStatusSnapshot, InstallerDownloadStatus, RepositoryStatus, UpdateStatus } from '../update/types'
+import type { AppStatusSnapshot, RepositoryStatus, UpdateStatus } from '../update/types'
 import { Toggle } from '../components/Controls'
 import DiscordSetupGuide, { type LinuxDiscordRouteState } from '../components/DiscordSetupGuide'
 import { APP_THEMES, type AppTheme } from '../theme'
@@ -29,8 +29,6 @@ interface SettingsPageProps {
   statusRefreshing: boolean
   onRefreshStatus: () => void
   onOpenReleases: () => void
-  onDownloadLatestInstaller: () => void
-  onCancelInstallerDownload: () => void
   onInstallUpdate: () => void
   onOpenWindowsSoundSettings: () => void
   onOpenBlackHoleWebsite: () => void
@@ -119,7 +117,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onDownloadLatestInstaller, onCancelInstallerDownload, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -127,34 +125,21 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
     && isNewerVersion(latestRelease.tagName, appStatus.update.currentVersion)
     && appStatus.repository.phase !== 'checking',
   )
-  const canOfferManualUpdate = hasNewerStableRelease
-    && !['checking', 'available', 'downloading', 'downloaded'].includes(appStatus.update.phase)
-  const canDownloadManualUpdate = canOfferManualUpdate && Boolean(latestRelease?.installerUrl)
   const updateDownloaded = appStatus.update.phase === 'downloaded'
   const captureProcessingActive = captureSettings.noiseSuppression || captureSettings.echoCancellation || captureSettings.autoGainControl
-  const installerIsWorking = ['downloading', 'cancelling'].includes(appStatus.installerDownload.phase)
-  const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking' || installerIsWorking
-  const hasDownloadError = appStatus.update.phase === 'error' || appStatus.installerDownload.phase === 'error'
-  const updateTone = hasDownloadError ? 'is-error' : ['up-to-date', 'downloaded'].includes(appStatus.update.phase) || appStatus.installerDownload.phase === 'downloaded' ? 'is-good' : 'is-neutral'
+  const updateIsWorking = statusRefreshing || ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || appStatus.repository.phase === 'checking'
+  const hasDownloadError = appStatus.update.phase === 'error'
+  const updateTone = hasDownloadError ? 'is-error' : ['up-to-date', 'downloaded'].includes(appStatus.update.phase) ? 'is-good' : 'is-neutral'
   const updateMark = hasDownloadError
     ? <AlertCircle size={16} />
-    : ['checking', 'available', 'downloading'].includes(appStatus.update.phase) || installerIsWorking
+    : ['checking', 'available', 'downloading'].includes(appStatus.update.phase)
       ? <RefreshCw size={16} />
-      : ['up-to-date', 'downloaded'].includes(appStatus.update.phase) || appStatus.installerDownload.phase === 'downloaded'
+      : ['up-to-date', 'downloaded'].includes(appStatus.update.phase)
         ? <Check size={16} />
         : <Info size={16} />
   const repositoryTone = appStatus.repository.phase === 'error' ? 'is-error' : appStatus.repository.phase === 'available' ? 'is-good' : 'is-neutral'
   const updateCheckedAt = formatStatusDate(appStatus.update.checkedAt)
   const repositoryCheckedAt = formatStatusDate(appStatus.repository.checkedAt)
-  const installerDownloadCopy: Record<InstallerDownloadStatus['phase'], { title: string; details: string }> = {
-    idle: { title: '', details: '' },
-    downloading: { title: 'Загрузка установщика', details: `Скачиваем ${appStatus.installerDownload.fileName ?? 'установщик'} прямо в папку «Загрузки».` },
-    cancelling: { title: 'Отменяем загрузку', details: 'Останавливаем передачу и удаляем временный файл.' },
-    cancelled: { title: 'Загрузка отменена', details: 'Временный файл удалён. Загрузку можно запустить снова.' },
-    downloaded: { title: 'Установщик загружен', details: 'Файл сохранён в папке «Загрузки», она открыта.' },
-    error: { title: 'Ошибка загрузки', details: appStatus.installerDownload.error ?? 'Попробуйте ещё раз.' },
-  }
-  const hasInstallerDownloadResult = appStatus.installerDownload.phase !== 'idle'
 
   return (
     <div className="page-shell subpage">
@@ -264,47 +249,12 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
               <span className="app-status-mark">{updateMark}</span>
               <div className="app-status-copy">
                 <span className="app-status-label">Статус обновления · текущая версия {appStatus.update.currentVersion}</span>
-                <strong>{hasInstallerDownloadResult ? installerDownloadCopy[appStatus.installerDownload.phase].title : updateTitle(appStatus.update)}</strong>
-                <p>{hasInstallerDownloadResult ? installerDownloadCopy[appStatus.installerDownload.phase].details : updateDetails(appStatus.update)}</p>
+                <strong>{updateTitle(appStatus.update)}</strong>
+                <p>{updateDetails(appStatus.update)}</p>
                 {appStatus.update.phase === 'downloading' && appStatus.update.progress !== null && (
                   <div className="update-progress" role="progressbar" aria-label="Загрузка обновления" aria-valuemin={0} aria-valuemax={100} aria-valuenow={appStatus.update.progress}>
                     <span style={{ width: `${appStatus.update.progress}%` }} />
                   </div>
-                )}
-                {installerIsWorking && (
-                  <div
-                    className="update-progress manual-installer-progress"
-                    role="progressbar"
-                    aria-label={appStatus.installerDownload.phase === 'cancelling' ? 'Отмена загрузки установщика' : 'Загрузка установщика вручную'}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={appStatus.installerDownload.progress ?? undefined}
-                  >
-                    <span
-                      className={appStatus.installerDownload.progress === null ? 'is-indeterminate' : ''}
-                      style={appStatus.installerDownload.progress === null ? undefined : { width: `${appStatus.installerDownload.progress}%` }}
-                    />
-                  </div>
-                )}
-                {installerIsWorking && (
-                  <small role="status">
-                    {appStatus.installerDownload.phase === 'cancelling'
-                      ? 'Отменяем загрузку…'
-                      : appStatus.installerDownload.progress === null
-                        ? 'Скачиваем установщик…'
-                        : `Загружено ${appStatus.installerDownload.progress}%`}
-                  </small>
-                )}
-                {appStatus.installerDownload.phase === 'downloaded' && <small>Файл: {appStatus.installerDownload.fileName}</small>}
-                {installerIsWorking && (
-                  <button
-                    type="button"
-                    className="installer-download-cancel"
-                    onClick={onCancelInstallerDownload}
-                    disabled={appStatus.installerDownload.phase === 'cancelling'}
-                  >
-                    <X size={12} /> {appStatus.installerDownload.phase === 'cancelling' ? 'Отмена…' : 'Отменить загрузку'}
-                  </button>
                 )}
                 {updateCheckedAt && <small>Проверено: {updateCheckedAt}</small>}
               </div>
@@ -331,50 +281,18 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
                 <RefreshCw size={14} /> Перезапустить и обновить
               </button>
             )}
-            {canDownloadManualUpdate && (
-              <button
-                type="button"
-                className="button button-primary app-update-action"
-                onClick={onDownloadLatestInstaller}
-                disabled={!window.mictuner || installerIsWorking}
-                aria-busy={installerIsWorking}
-              >
-                {installerIsWorking
-                  ? <RefreshCw size={14} className="is-spinning" />
-                  : <Download size={14} />}
-                {appStatus.installerDownload.phase === 'cancelling'
-                  ? 'Отмена…'
-                  : appStatus.installerDownload.phase === 'downloading'
-                    ? `Скачивание${appStatus.installerDownload.progress === null ? '…' : ` · ${appStatus.installerDownload.progress}%`}`
-                    : appStatus.installerDownload.phase === 'error'
-                      ? `Повторить загрузку · ${latestRelease?.tagName}`
-                      : appStatus.installerDownload.phase === 'downloaded' || appStatus.installerDownload.phase === 'cancelled'
-                        ? `Скачать ещё раз · ${latestRelease?.tagName}`
-                        : `Обновить приложение · ${latestRelease?.tagName}`}
-              </button>
-            )}
             <button type="button" className="button button-secondary" onClick={onOpenReleases} disabled={!window.mictuner}>
               <ExternalLink size={14} /> Все релизы на GitHub
             </button>
           </div>
           <p className="app-status-footnote">
             {updateDownloaded
-              ? 'Обновление загружено. Кнопка закроет MicTune и запустит установку.'
-              : appStatus.installerDownload.phase === 'downloading'
-                ? 'Установщик скачивается прямо в папку «Загрузки» — браузер не открывается. Загрузку можно отменить.'
-                : appStatus.installerDownload.phase === 'cancelling'
-                  ? 'Останавливаем загрузку и удаляем временный файл…'
-                  : appStatus.installerDownload.phase === 'cancelled'
-                    ? 'Загрузка отменена; временный файл удалён. Можно попробовать ещё раз.'
-                    : appStatus.installerDownload.phase === 'downloaded'
-                      ? 'Установщик сохранён в папке «Загрузки» и выделен в Проводнике/Finder. Запустите его, чтобы обновить приложение.'
-                      : appStatus.installerDownload.phase === 'error'
-                        ? `Ошибка загрузки: ${appStatus.installerDownload.error ?? 'попробуйте ещё раз.'}`
-                        : canOfferManualUpdate
-                          ? latestRelease?.installerUrl
-                            ? 'Установщик будет загружен приложением в папку «Загрузки»; после загрузки запустите его.'
-                            : 'Прямой установщик для этой системы не найден. Используйте кнопку страницы релизов GitHub.'
-                          : 'Если сеть недоступна, MicTune покажет предыдущий статус после следующей успешной проверки.'}
+              ? 'Обновление загрузилось в фоне. Перезапустите MicTune сейчас или закройте приложение позже — установка начнётся автоматически.'
+              : appStatus.update.phase === 'downloading'
+                ? 'Новая версия скачивается автоматически в фоне. Ничего запускать вручную не нужно.'
+                : hasNewerStableRelease && ['idle', 'error'].includes(appStatus.update.phase)
+                  ? 'Найдена новая версия. MicTune попробует загрузить её автоматически; после загрузки останется только перезапустить приложение.'
+                  : 'В установленной версии MicTune проверяет и загружает обновления в фоне; запускать скачанный Setup вручную не нужно.'}
           </p>
         </section>
 
@@ -384,13 +302,13 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.0.0'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.5.0'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Настройка Discord — выше</strong><span>Windows: Stereo Mix, если он уже есть. Linux: MicTune создаст маршрут через PipeWire. Для macOS нужен Loopback-вход.</span></div>
+            <div><strong>Настройка Discord — выше</strong><span>Windows: Stereo Mix или уже установленный VB-CABLE. Linux: MicTune создаст маршрут через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

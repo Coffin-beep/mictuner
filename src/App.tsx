@@ -13,6 +13,8 @@ import {
   type ProcessingSettings,
   type VoiceSettings,
 } from './audio'
+import { normalizeVoiceSettings } from './audio/voice-settings'
+import { readSavedVoicePresets, type SavedVoicePreset } from './voice-presets'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
 import type { LinuxDiscordRouteState } from './components/DiscordSetupGuide'
@@ -34,7 +36,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.0.0',
+      currentVersion: window.mictuner?.version ?? '1.5.0',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -46,7 +48,6 @@ function initialAppStatus(): AppStatusSnapshot {
       checkedAt: null,
       error: hasDesktopBridge ? null : 'Проверка GitHub доступна только в настольном приложении.',
     },
-    installerDownload: { phase: 'idle', progress: null, fileName: null, error: null },
   }
 }
 
@@ -81,18 +82,7 @@ function readCaptureSettings(): CaptureSettings {
 function readVoiceSettings(): VoiceSettings {
   try {
     const saved = localStorage.getItem('mictuner.voice-settings')
-    if (!saved) return { ...DEFAULT_VOICE_SETTINGS }
-    const parsed = JSON.parse(saved) as Partial<VoiceSettings>
-    const boundedNumber = (value: unknown, min: number, max: number, fallback: number) =>
-      typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
-    const mode = parsed.mode === 'robot' || parsed.mode === 'radio' ? parsed.mode : 'natural'
-    return {
-      mode,
-      mix: boundedNumber(parsed.mix, 0, 100, DEFAULT_VOICE_SETTINGS.mix),
-      robotFrequencyHz: boundedNumber(parsed.robotFrequencyHz, 20, 140, DEFAULT_VOICE_SETTINGS.robotFrequencyHz),
-      robotDrive: boundedNumber(parsed.robotDrive, 0, 100, DEFAULT_VOICE_SETTINGS.robotDrive),
-      radioToneHz: boundedNumber(parsed.radioToneHz, 1200, 9000, DEFAULT_VOICE_SETTINGS.radioToneHz),
-    }
+    return saved ? normalizeVoiceSettings(JSON.parse(saved)) : { ...DEFAULT_VOICE_SETTINGS }
   } catch {
     return { ...DEFAULT_VOICE_SETTINGS }
   }
@@ -135,6 +125,7 @@ export default function App() {
   const historyRef = useRef(history)
   const lastEditRef = useRef<{ key: string; at: number } | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>(readSavedProfiles)
+  const [voicePresets, setVoicePresets] = useState<SavedVoicePreset[]>(readSavedVoicePresets)
   const [selectedProfileId, setSelectedProfileId] = useState(readSelectedProfile)
   const [theme, setTheme] = useState<AppTheme>(readAppTheme)
   const [devices, setDevices] = useState<AudioInputDevice[]>([])
@@ -231,7 +222,6 @@ export default function App() {
             phase: 'error',
             error: 'Не удалось получить статус GitHub. Нажмите «Проверить сейчас».',
           },
-          installerDownload: current.installerDownload,
         }))
       })
 
@@ -290,6 +280,17 @@ export default function App() {
     setSelectedProfileId('custom')
   }, [commitSettings])
 
+  const autoLevelInput = useCallback(() => {
+    if (!connected || !Number.isFinite(snapshot.peakDb)) {
+      showToast('Скажите фразу, чтобы измерить уровень микрофона', 'info')
+      return
+    }
+    const adjustment = Math.round(-12 - snapshot.peakDb)
+    const nextGain = Math.max(0, Math.min(24, settingsRef.current.gainDb + adjustment))
+    updateOneSetting('gainDb', nextGain)
+    showToast(`Автоуровень выставлен: +${nextGain} dB · цель около −12 dBFS`, 'success')
+  }, [connected, snapshot.peakDb, showToast, updateOneSetting])
+
   const updateVoiceSettings = useCallback((next: VoiceSettings) => {
     setVoiceSettings(next)
     engine.setVoiceSettings(next)
@@ -300,6 +301,35 @@ export default function App() {
     setVoiceSettings(next)
     engine.setVoiceSettings(next)
   }, [engine, voiceSettings])
+
+  const saveVoicePreset = useCallback((name: string) => {
+    const preset: SavedVoicePreset = {
+      id: `voice-${Date.now()}`,
+      name: name.trim().slice(0, 32),
+      settings: { ...voiceSettings },
+      createdAt: Date.now(),
+    }
+    setVoicePresets((current) => {
+      const updated = [...current, preset]
+      try { localStorage.setItem('mictuner.voice-presets', JSON.stringify(updated)) } catch { /* Keep the preset for this session. */ }
+      return updated
+    })
+    showToast(`Голос «${preset.name}» сохранён`, 'success')
+  }, [showToast, voiceSettings])
+
+  const applyVoicePreset = useCallback((preset: SavedVoicePreset) => {
+    updateVoiceSettings(preset.settings)
+    showToast(`Пресет «${preset.name}» применён`, 'success')
+  }, [showToast, updateVoiceSettings])
+
+  const deleteVoicePreset = useCallback((id: string) => {
+    setVoicePresets((current) => {
+      const updated = current.filter((preset) => preset.id !== id)
+      try { localStorage.setItem('mictuner.voice-presets', JSON.stringify(updated)) } catch { /* Session copy remains in state. */ }
+      return updated
+    })
+    showToast('Голосовой пресет удалён', 'info')
+  }, [showToast])
 
   const updateCaptureSetting = useCallback(async <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => {
     const next = { ...captureSettings, [key]: value }
@@ -419,7 +449,6 @@ export default function App() {
           phase: 'error',
           error: 'Не удалось обновить статус. Проверьте интернет и повторите попытку.',
         },
-        installerDownload: current.installerDownload,
       }))
       showToast('Не удалось проверить обновления', 'error')
     } finally {
@@ -429,26 +458,6 @@ export default function App() {
 
   const openReleases = useCallback(() => {
     void window.mictuner?.openReleases().catch(() => showToast('Не удалось открыть страницу релизов', 'error'))
-  }, [showToast])
-
-  const downloadLatestInstaller = useCallback(async () => {
-    if (!window.mictuner) return
-    try {
-      const result = await window.mictuner.downloadLatestInstaller()
-      if (result.cancelled) {
-        showToast('Загрузка установщика отменена', 'info')
-      } else {
-        showToast(`Установщик ${result.fileName ?? ''} сохранён в «Загрузки»`, 'success')
-      }
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Не удалось скачать установщик', 'error')
-    }
-  }, [showToast])
-
-  const cancelInstallerDownload = useCallback(() => {
-    void window.mictuner?.cancelInstallerDownload().then((cancelled) => {
-      if (cancelled) showToast('Отменяем загрузку установщика…', 'info')
-    }).catch(() => showToast('Не удалось отменить загрузку', 'error'))
   }, [showToast])
 
   const installDownloadedUpdate = useCallback(() => {
@@ -649,8 +658,12 @@ export default function App() {
       onUndo={undo}
       onRedo={redo}
       devices={devices}
+      outputDevices={outputDevices}
       selectedDeviceId={selectedDeviceId}
+      selectedOutputDeviceId={selectedOutputDeviceId}
       onSelectDevice={selectDevice}
+      onSelectOutputDevice={(id) => void selectOutputDevice(id)}
+      onAutoLevel={autoLevelInput}
       connected={connected}
       connecting={connecting}
       activeDeviceName={activeDeviceName}
@@ -671,6 +684,10 @@ export default function App() {
       settings={voiceSettings}
       onSettingsChange={updateVoiceSettings}
       onSettingChange={updateVoiceSetting}
+      savedPresets={voicePresets}
+      onSavePreset={saveVoicePreset}
+      onApplyPreset={applyVoicePreset}
+      onDeletePreset={deleteVoicePreset}
       connected={connected}
       monitoring={monitoring}
       onMonitoringChange={setMonitoringState}
@@ -705,8 +722,6 @@ export default function App() {
       statusRefreshing={statusRefreshing}
       onRefreshStatus={() => void refreshSystemStatus()}
       onOpenReleases={openReleases}
-      onDownloadLatestInstaller={downloadLatestInstaller}
-      onCancelInstallerDownload={cancelInstallerDownload}
       onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
       onOpenBlackHoleWebsite={openBlackHoleWebsite}
