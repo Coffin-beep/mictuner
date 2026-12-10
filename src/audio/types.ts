@@ -36,6 +36,8 @@ export const VOICE_EFFECT_MODES = [
   'telephone',
   'megaphone',
   'echo',
+  'tank',
+  'trench',
 ] as const
 
 export type VoiceEffectMode = typeof VOICE_EFFECT_MODES[number]
@@ -50,6 +52,7 @@ export interface VoiceSettings {
   toneHz: number
   echoDelayMs: number
   echoFeedback: number
+  sceneLevel: number
 }
 
 export interface AudioInputDevice {
@@ -107,6 +110,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   toneHz: 3400,
   echoDelayMs: 280,
   echoFeedback: 28,
+  sceneLevel: 34,
 }
 
 export const EMPTY_METER: AudioMeterSnapshot = {

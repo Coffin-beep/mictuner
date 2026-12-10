@@ -10,6 +10,7 @@ import {
   type ProcessingSettings,
   type VoiceSettings,
 } from './types'
+import { createSceneSamples, type SceneAmbience } from './scene-audio.mjs'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
 const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
@@ -37,6 +38,14 @@ function readLevel(data: Float32Array) {
   return { rmsDb: toDb(rms), peakDb: toDb(peak) }
 }
 
+function makeSceneBuffer(context: AudioContext, scene: SceneAmbience) {
+  const samples = createSceneSamples(context.sampleRate, scene)
+  const buffer = context.createBuffer(2, samples.left.length, context.sampleRate)
+  buffer.getChannelData(0).set(samples.left)
+  buffer.getChannelData(1).set(samples.right)
+  return buffer
+}
+
 export class AudioEngine {
   private context: AudioContext | null = null
   private stream: MediaStream | null = null
@@ -60,6 +69,16 @@ export class AudioEngine {
   private radioLowPass: BiquadFilterNode | null = null
   private radioShaper: WaveShaperNode | null = null
   private radioWetGain: GainNode | null = null
+  private tankHighPass: BiquadFilterNode | null = null
+  private tankLowPass: BiquadFilterNode | null = null
+  private tankBody: BiquadFilterNode | null = null
+  private tankShaper: WaveShaperNode | null = null
+  private tankWetGain: GainNode | null = null
+  private tankSceneSource: AudioBufferSourceNode | null = null
+  private tankSceneGain: GainNode | null = null
+  private trenchSceneSource: AudioBufferSourceNode | null = null
+  private trenchSceneFilter: BiquadFilterNode | null = null
+  private trenchSceneGain: GainNode | null = null
   private pitchShifter: AudioWorkletNode | null = null
   private pitchFallback: BiquadFilterNode | null = null
   private pitchWetGain: GainNode | null = null
@@ -206,6 +225,22 @@ export class AudioEngine {
     const radioLowPass = context.createBiquadFilter()
     const radioShaper = context.createWaveShaper()
     const radioWetGain = context.createGain()
+    const tankHighPass = context.createBiquadFilter()
+    const tankLowPass = context.createBiquadFilter()
+    const tankBody = context.createBiquadFilter()
+    const tankShaper = context.createWaveShaper()
+    const tankWetGain = context.createGain()
+    const tankSceneSource = context.createBufferSource()
+    tankSceneSource.buffer = makeSceneBuffer(context, 'tank')
+    tankSceneSource.loop = true
+    const tankSceneGain = context.createGain()
+    const trenchSceneSource = context.createBufferSource()
+    trenchSceneSource.buffer = makeSceneBuffer(context, 'trench')
+    trenchSceneSource.loop = true
+    const trenchSceneFilter = context.createBiquadFilter()
+    trenchSceneFilter.type = 'lowpass'
+    trenchSceneFilter.frequency.value = 6_500
+    const trenchSceneGain = context.createGain()
     const pitchFallback = context.createBiquadFilter()
     const pitchWetGain = context.createGain()
     const telephoneHighPass = context.createBiquadFilter()
@@ -266,6 +301,19 @@ export class AudioEngine {
     radioLowPass.frequency.value = voiceSettings.radioToneHz
     radioShaper.curve = makeSaturationCurve(36)
     radioShaper.oversample = '2x'
+    tankHighPass.type = 'highpass'
+    tankHighPass.frequency.value = 125
+    tankLowPass.type = 'lowpass'
+    tankLowPass.frequency.value = 1_850
+    tankBody.type = 'peaking'
+    tankBody.frequency.value = 430
+    tankBody.Q.value = 1.1
+    tankBody.gain.value = 4.5
+    tankShaper.curve = makeSaturationCurve(48)
+    tankShaper.oversample = '2x'
+    tankWetGain.gain.value = 0
+    tankSceneGain.gain.value = 0
+    trenchSceneGain.gain.value = 0
     pitchFallback.type = 'lowshelf'
     pitchFallback.frequency.value = 180
     pitchFallback.gain.value = 4
@@ -320,6 +368,12 @@ export class AudioEngine {
     radioLowPass.connect(radioShaper)
     radioShaper.connect(radioWetGain)
     radioWetGain.connect(processedPathGain)
+    compressor.connect(tankHighPass)
+    tankHighPass.connect(tankLowPass)
+    tankLowPass.connect(tankBody)
+    tankBody.connect(tankShaper)
+    tankShaper.connect(tankWetGain)
+    tankWetGain.connect(processedPathGain)
     const pitchSource: AudioNode = pitchShifter ?? pitchFallback
     compressor.connect(pitchSource)
     pitchSource.connect(pitchWetGain)
@@ -346,6 +400,13 @@ export class AudioEngine {
     echoDelay.connect(echoLowPass)
     echoLowPass.connect(echoWetGain)
     echoWetGain.connect(processedPathGain)
+    // Keep ambience upstream of outputGain so the same mix reaches the selected
+    // sink (for example VB-CABLE), the monitor meter, and test recordings.
+    tankSceneSource.connect(tankSceneGain)
+    tankSceneGain.connect(processedPathGain)
+    trenchSceneSource.connect(trenchSceneFilter)
+    trenchSceneFilter.connect(trenchSceneGain)
+    trenchSceneGain.connect(processedPathGain)
     inputGain.connect(bypassPathGain)
     processedPathGain.connect(outputGain)
     bypassPathGain.connect(outputGain)
@@ -355,6 +416,8 @@ export class AudioEngine {
     outputGain.connect(recordDestination)
     robotOscillator.start()
     alienOscillator.start()
+    tankSceneSource.start()
+    trenchSceneSource.start()
 
     this.context = context
     this.stream = stream
@@ -378,6 +441,16 @@ export class AudioEngine {
     this.radioLowPass = radioLowPass
     this.radioShaper = radioShaper
     this.radioWetGain = radioWetGain
+    this.tankHighPass = tankHighPass
+    this.tankLowPass = tankLowPass
+    this.tankBody = tankBody
+    this.tankShaper = tankShaper
+    this.tankWetGain = tankWetGain
+    this.tankSceneSource = tankSceneSource
+    this.tankSceneGain = tankSceneGain
+    this.trenchSceneSource = trenchSceneSource
+    this.trenchSceneFilter = trenchSceneFilter
+    this.trenchSceneGain = trenchSceneGain
     this.pitchShifter = pitchShifter
     this.pitchFallback = pitchFallback
     this.pitchWetGain = pitchWetGain
@@ -517,6 +590,14 @@ export class AudioEngine {
       try { this.alienOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
       this.alienOscillator = null
     }
+    if (this.tankSceneSource) {
+      try { this.tankSceneSource.stop() } catch { /* Buffer source may already be stopped. */ }
+      this.tankSceneSource = null
+    }
+    if (this.trenchSceneSource) {
+      try { this.trenchSceneSource.stop() } catch { /* Buffer source may already be stopped. */ }
+      this.trenchSceneSource = null
+    }
     const audioContext = this.context
     this.context = null
     if (audioContext) await audioContext.close().catch(() => undefined)
@@ -538,6 +619,14 @@ export class AudioEngine {
     this.radioLowPass = null
     this.radioShaper = null
     this.radioWetGain = null
+    this.tankHighPass = null
+    this.tankLowPass = null
+    this.tankBody = null
+    this.tankShaper = null
+    this.tankWetGain = null
+    this.tankSceneGain = null
+    this.trenchSceneFilter = null
+    this.trenchSceneGain = null
     this.pitchShifter = null
     this.pitchFallback = null
     this.pitchWetGain = null
@@ -597,12 +686,16 @@ export class AudioEngine {
     const now = this.context.currentTime
     const mix = settings.mode === 'natural' ? 0 : Math.max(0, Math.min(1, settings.mix / 100))
     const robotMix = settings.mode === 'robot' ? mix : 0
-    const radioMix = settings.mode === 'radio' ? mix : 0
+    const radioMix = settings.mode === 'radio' || settings.mode === 'trench' ? mix : 0
+    const tankMix = settings.mode === 'tank' ? mix : 0
     const pitchMix = settings.mode === 'deep' || settings.mode === 'chipmunk' ? mix : 0
     const alienMix = settings.mode === 'alien' ? mix : 0
     const telephoneMix = settings.mode === 'telephone' ? mix : 0
     const megaphoneMix = settings.mode === 'megaphone' ? mix : 0
     const echoMix = settings.mode === 'echo' ? mix : 0
+    const sceneLevel = Math.max(0, Math.min(1, settings.sceneLevel / 100))
+    const tankSceneLevel = settings.mode === 'tank' ? sceneLevel * 0.52 : 0
+    const trenchSceneLevel = settings.mode === 'trench' ? sceneLevel * 0.32 : 0
     const maxToneHz = this.context.sampleRate * 0.45
     const toneHz = Math.max(1_600, Math.min(maxToneHz, settings.toneHz))
     const pitchSemitones = Math.max(-12, Math.min(12, settings.pitchSemitones))
@@ -610,6 +703,9 @@ export class AudioEngine {
     this.voiceDryGain?.gain.setTargetAtTime(1 - mix, now, 0.025)
     this.robotWetGain?.gain.setTargetAtTime(robotMix, now, 0.025)
     this.radioWetGain?.gain.setTargetAtTime(radioMix, now, 0.025)
+    this.tankWetGain?.gain.setTargetAtTime(tankMix, now, 0.025)
+    this.tankSceneGain?.gain.setTargetAtTime(tankSceneLevel, now, 0.12)
+    this.trenchSceneGain?.gain.setTargetAtTime(trenchSceneLevel, now, 0.12)
     this.pitchWetGain?.gain.setTargetAtTime(pitchMix, now, 0.025)
     this.alienWetGain?.gain.setTargetAtTime(alienMix, now, 0.025)
     this.telephoneWetGain?.gain.setTargetAtTime(telephoneMix, now, 0.025)
@@ -622,8 +718,15 @@ export class AudioEngine {
     if (this.alienShaper) this.alienShaper.curve = makeSaturationCurve(Math.min(100, settings.robotDrive + 18))
     if (this.telephoneShaper) this.telephoneShaper.curve = makeSaturationCurve(12 + settings.robotDrive * 0.42)
     if (this.megaphoneShaper) this.megaphoneShaper.curve = makeSaturationCurve(settings.robotDrive)
+    if (this.tankShaper) this.tankShaper.curve = makeSaturationCurve(44 + settings.robotDrive * 0.18)
+    if (this.radioShaper) this.radioShaper.curve = makeSaturationCurve(settings.mode === 'trench' ? 62 : 36)
 
-    this.radioLowPass?.frequency.setTargetAtTime(Math.max(1_200, Math.min(maxToneHz, settings.radioToneHz)), now, 0.04)
+    this.radioHighPass?.frequency.setTargetAtTime(settings.mode === 'trench' ? 380 : 320, now, 0.04)
+    this.radioLowPass?.frequency.setTargetAtTime(
+      Math.max(1_200, Math.min(settings.mode === 'trench' ? 2_600 : maxToneHz, settings.radioToneHz)),
+      now,
+      0.04,
+    )
     this.telephoneLowPass?.frequency.setTargetAtTime(Math.max(1_600, Math.min(5_000, toneHz)), now, 0.04)
     this.megaphoneLowPass?.frequency.setTargetAtTime(Math.max(2_800, Math.min(8_000, toneHz)), now, 0.04)
     this.echoLowPass?.frequency.setTargetAtTime(Math.max(1_600, Math.min(maxToneHz, toneHz)), now, 0.04)

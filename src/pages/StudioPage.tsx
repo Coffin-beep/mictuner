@@ -112,7 +112,7 @@ export default function StudioPage({
       value: device.deviceId,
       label: device.label,
       description: isVirtualCablePlaybackDevice(device.label)
-        ? 'VB-CABLE: обработанный голос можно выбрать в Discord'
+        ? 'VB-CABLE: обработанный голос можно выбрать в другом приложении'
         : 'Куда MicTune отправляет обработанный голос',
     })),
   ]
@@ -230,7 +230,7 @@ export default function StudioPage({
             />
             {isWindows && cableOutput && (
               <div className="studio-cable-tip">
-                <span>{isCableOutputSelected ? 'Discord: выберите CABLE Output' : 'Нет Stereo Mix? Используйте VB-CABLE.'}</span>
+                <span>{isCableOutputSelected ? 'В приложении: выберите CABLE Output' : 'Для отдельного виртуального выхода установите VB-CABLE.'}</span>
                 {!isCableOutputSelected && <button type="button" onClick={() => onSelectOutputDevice(cableOutput.deviceId)}>Выбрать кабель<ArrowRight size={12} /></button>}
               </div>
             )}
@@ -415,7 +415,7 @@ export default function StudioPage({
         </section>
       )}
 
-      <div className="signal-scope-note"><span className="note-line" />Сигнал обрабатывается на компьютере. Для подключения к Discord откройте Настройки → карточку Discord.</div>
+      <div className="signal-scope-note"><span className="note-line" />Сигнал обрабатывается на компьютере. Для передачи в другие приложения выберите их в качестве входа на виртуальном аудиоустройстве MicTune.</div>
 
       {saveDialogOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSaveDialogOpen(false) }}>
