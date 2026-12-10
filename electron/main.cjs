@@ -5,6 +5,8 @@ const { promisify } = require('node:util')
 const path = require('node:path')
 const execFileAsync = promisify(execFile)
 const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio } = require('./discord-audio.cjs')
+const { formatUpdaterError } = require('./updater-errors.cjs')
+const { configureUpdaterFeed } = require('./updater-config.cjs')
 
 let mainWindow
 let tray
@@ -164,7 +166,7 @@ async function checkForUpdates() {
       setUpdateStatus({
         phase: 'error',
         checkedAt: new Date().toISOString(),
-        error: 'Не удалось проверить обновления. Попробуйте позже.',
+        error: formatUpdaterError(error),
       })
     } finally {
       updateCheckInFlight = null
@@ -187,6 +189,7 @@ function setupAutoUpdates() {
     return
   }
 
+  configureUpdaterFeed(autoUpdater, app.getVersion())
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.on('checking-for-update', () => {
@@ -229,7 +232,7 @@ function setupAutoUpdates() {
       phase: 'error',
       progress: null,
       checkedAt: new Date().toISOString(),
-      error: 'Не удалось проверить обновления. Попробуйте позже.',
+      error: formatUpdaterError(error),
     })
   })
 
