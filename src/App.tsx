@@ -36,7 +36,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.5.0',
+      currentVersion: window.mictuner?.version ?? '1.6.0',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -468,6 +468,10 @@ export default function App() {
     void window.mictuner?.openWindowsSoundSettings().catch(() => showToast('Не удалось открыть параметры звука Windows', 'error'))
   }, [showToast])
 
+  const openWindowsVirtualCableWebsite = useCallback(() => {
+    void window.mictuner?.openWindowsVirtualCableWebsite().catch(() => showToast('Не удалось открыть сайт VB-CABLE', 'error'))
+  }, [showToast])
+
   const openBlackHoleWebsite = useCallback(() => {
     void window.mictuner?.openBlackHoleWebsite().catch(() => showToast('Не удалось открыть сайт BlackHole', 'error'))
   }, [showToast])
@@ -724,6 +728,7 @@ export default function App() {
       onOpenReleases={openReleases}
       onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
+      onOpenWindowsVirtualCableWebsite={openWindowsVirtualCableWebsite}
       onOpenBlackHoleWebsite={openBlackHoleWebsite}
     />
   )

@@ -31,6 +31,7 @@ interface SettingsPageProps {
   onOpenReleases: () => void
   onInstallUpdate: () => void
   onOpenWindowsSoundSettings: () => void
+  onOpenWindowsVirtualCableWebsite: () => void
   onOpenBlackHoleWebsite: () => void
 }
 
@@ -117,7 +118,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenWindowsVirtualCableWebsite, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -169,6 +170,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           onMonitoringChange={onMonitoringChange}
           onRefreshDevices={onRefresh}
           onOpenWindowsSoundSettings={onOpenWindowsSoundSettings}
+          onOpenWindowsVirtualCableWebsite={onOpenWindowsVirtualCableWebsite}
           onOpenBlackHoleWebsite={onOpenBlackHoleWebsite}
           onPrepareLinuxRoute={onPrepareLinuxRoute}
         />
@@ -302,13 +304,13 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.5.0'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.6.0'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Настройка Discord — выше</strong><span>Windows: Stereo Mix или уже установленный VB-CABLE. Linux: MicTune создаст маршрут через PipeWire. Для macOS нужен Loopback-вход.</span></div>
+            <div><strong>Виртуальный выход — выше</strong><span>Windows: установите VB-CABLE один раз и выберите CABLE Input для MicTune. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

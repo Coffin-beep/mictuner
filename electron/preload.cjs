@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('mictuner', {
   openReleases: () => ipcRenderer.invoke('mictuner:releases:open'),
   installUpdate: () => ipcRenderer.invoke('mictuner:update:install'),
   openWindowsSoundSettings: () => ipcRenderer.invoke('mictuner:windows:open-sound-settings'),
+  openWindowsVirtualCableWebsite: () => ipcRenderer.invoke('mictuner:windows:open-virtual-cable-website'),
   openBlackHoleWebsite: () => ipcRenderer.invoke('mictuner:macos:open-blackhole-website'),
   setupDiscordAudio: () => ipcRenderer.invoke('mictuner:discord:setup-audio'),
   onAppStatus: (callback) => {

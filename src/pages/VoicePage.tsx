@@ -87,6 +87,14 @@ const voiceModes: VoiceModeInfo[] = [
     id: 'echo', title: 'Эхо', description: 'Пространственный повтор с регулируемой отдачей', detail: 'DELAY', icon: Clock3,
     settings: { mode: 'echo', mix: 72, echoDelayMs: 280, echoFeedback: 28 },
   },
+  {
+    id: 'tank', title: 'Танк', description: 'Глухой металлический интерком и приглушённый гул двигателя', detail: 'TANK COMMS', icon: Waves,
+    settings: { mode: 'tank', mix: 84, sceneLevel: 55 },
+  },
+  {
+    id: 'trench', title: 'Окоп', description: 'Искажённая полевая рация с удалёнными выстрелами на фоне', detail: 'FIELD RADIO', icon: Radio,
+    settings: { mode: 'trench', mix: 86, radioToneHz: 2_200, sceneLevel: 44 },
+  },
 ]
 
 const readFavoriteIds = () => {
@@ -231,7 +239,7 @@ export default function VoicePage({
 
       <section className="voice-library-section" aria-labelledby="voice-library-title">
         <div className="voice-section-heading">
-          <div><h2 id="voice-library-title">Библиотека голосов</h2><p>Девять готовых эффектов · выберите карточку, чтобы применить</p></div>
+          <div><h2 id="voice-library-title">Библиотека голосов</h2><p>{voiceModes.length} готовых эффектов · выберите карточку, чтобы применить</p></div>
           <div className="voice-library-tools">
             <button type="button" className={`voice-filter-button ${!favoritesOnly ? 'is-active' : ''}`} onClick={() => setFavoritesOnly(false)} aria-pressed={!favoritesOnly}>
               Все <span>{voiceModes.length}</span>
@@ -346,8 +354,11 @@ export default function VoicePage({
               <RangeControl label="Сатурация" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
             </>
           )}
-          {settings.mode === 'radio' && (
-            <RangeControl label="Верхняя граница полосы" value={settings.radioToneHz} min={1_200} max={9_000} step={100} format={(value) => `${(value / 1000).toFixed(1)} kHz`} onChange={(value) => onSettingChange('radioToneHz', value)} />
+          {(settings.mode === 'radio' || settings.mode === 'trench') && (
+            <RangeControl label="Верхняя граница полосы" value={settings.radioToneHz} min={1_200} max={settings.mode === 'trench' ? 2_600 : 9_000} step={100} format={(value) => `${(value / 1000).toFixed(1)} kHz`} onChange={(value) => onSettingChange('radioToneHz', value)} />
+          )}
+          {(settings.mode === 'tank' || settings.mode === 'trench') && (
+            <RangeControl label="Громкость окружения" value={settings.sceneLevel} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('sceneLevel', value)} />
           )}
           {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'alien') && (
             <RangeControl
@@ -376,7 +387,7 @@ export default function VoicePage({
         </div>
       </section>
 
-      <div className="voice-page-footnote"><span><Waves size={14} /></span>Голос обрабатывается локально. Для Discord выберите устройство вывода здесь или настройте виртуальный маршрут в разделе «Настройки».</div>
+      <div className="voice-page-footnote"><span><Waves size={14} /></span>{settings.mode === 'trench' && settings.sceneLevel > 0 ? 'При выборе виртуального выхода и включённом выводе MicTune рация и выстрелы идут в общий сигнал — их получит приложение, выбравшее виртуальный микрофон.' : settings.mode === 'tank' && settings.sceneLevel > 0 ? 'При выборе виртуального выхода и включённом выводе MicTune гул двигателя смешивается с голосом для выбранного приложения.' : 'Голос обрабатывается локально. Для передачи в другие приложения выберите виртуальный выход MicTune и включите вывод.'} Для Windows нужен VB-CABLE (устанавливается один раз).</div>
 
       {saveDialogOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSaveDialogOpen(false) }}>
