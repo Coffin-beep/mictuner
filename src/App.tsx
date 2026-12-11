@@ -36,7 +36,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.6.1',
+      currentVersion: window.mictuner?.version ?? '1.7.0',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -105,6 +105,14 @@ function readSelectedOutputDevice() {
   }
 }
 
+function readSelectedMonitorDevice() {
+  try {
+    return localStorage.getItem('mictuner.monitor-device') || ''
+  } catch {
+    return ''
+  }
+}
+
 function audioErrorMessage(error: unknown) {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'Нет разрешения на микрофон. Проверьте доступ в настройках системы.'
@@ -132,6 +140,7 @@ export default function App() {
   const [outputDevices, setOutputDevices] = useState<AudioOutputDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
   const [selectedOutputDeviceId, setSelectedOutputDeviceId] = useState(readSelectedOutputDevice)
+  const [selectedMonitorDeviceId, setSelectedMonitorDeviceId] = useState(readSelectedMonitorDevice)
   const [linuxDiscordRoute, setLinuxDiscordRoute] = useState<LinuxDiscordRouteState>({ phase: 'idle', sinkName: null, error: null })
   const [activeDeviceName, setActiveDeviceName] = useState('')
   const [connected, setConnected] = useState(false)
@@ -468,10 +477,6 @@ export default function App() {
     void window.mictuner?.openWindowsSoundSettings().catch(() => showToast('Не удалось открыть параметры звука Windows', 'error'))
   }, [showToast])
 
-  const openWindowsVirtualCableWebsite = useCallback(() => {
-    void window.mictuner?.openWindowsVirtualCableWebsite().catch(() => showToast('Не удалось открыть сайт VB-CABLE', 'error'))
-  }, [showToast])
-
   const openBlackHoleWebsite = useCallback(() => {
     void window.mictuner?.openBlackHoleWebsite().catch(() => showToast('Не удалось открыть сайт BlackHole', 'error'))
   }, [showToast])
@@ -482,6 +487,8 @@ export default function App() {
     try {
       const result = await engine.connect(deviceId || undefined, settings, captureSettings, voiceSettings)
       let outputRoutingError = ''
+      let monitorRoutingError = ''
+      let monitorPlaybackError = ''
       if (selectedOutputDeviceId) {
         try {
           await engine.setOutputDevice(selectedOutputDeviceId)
@@ -491,7 +498,21 @@ export default function App() {
           try { localStorage.setItem('mictuner.output-device', '') } catch { /* Keep routing available for this session. */ }
         }
       }
-      if (monitoring) engine.setMonitoring(true)
+      try {
+        await engine.setMonitorDevice(selectedMonitorDeviceId)
+      } catch (error) {
+        monitorRoutingError = error instanceof Error ? error.message : 'Не удалось выбрать выход прослушивания'
+        setSelectedMonitorDeviceId('')
+        try { localStorage.setItem('mictuner.monitor-device', '') } catch { /* Keep the default monitor available for this session. */ }
+      }
+      if (monitoring) {
+        try {
+          await engine.setMonitoring(true)
+        } catch (error) {
+          monitorPlaybackError = error instanceof Error ? error.message : 'Не удалось включить прослушивание'
+          setMonitoring(false)
+        }
+      }
       setConnected(true)
       setActiveDeviceName(result.label)
       if (result.deviceId) setSelectedDeviceId(result.deviceId)
@@ -499,7 +520,8 @@ export default function App() {
       if (result.deviceId && !refreshed.some((device) => device.deviceId === result.deviceId)) {
         setDevices((current) => [{ deviceId: result.deviceId, label: result.label }, ...current])
       }
-      showToast(outputRoutingError || `${result.label} подключён`, outputRoutingError ? 'error' : 'success')
+      const connectionNotice = outputRoutingError || monitorRoutingError || monitorPlaybackError || `${result.label} подключён`
+      showToast(connectionNotice, outputRoutingError || monitorRoutingError || monitorPlaybackError ? 'error' : 'success')
     } catch (error) {
       setConnected(false)
       setMonitoring(false)
@@ -508,7 +530,7 @@ export default function App() {
     } finally {
       setConnecting(false)
     }
-  }, [captureSettings, connecting, engine, monitoring, refreshDevices, selectedOutputDeviceId, settings, showToast, voiceSettings])
+  }, [captureSettings, connecting, engine, monitoring, refreshDevices, selectedMonitorDeviceId, selectedOutputDeviceId, settings, showToast, voiceSettings])
 
   const toggleConnection = useCallback(async () => {
     if (connecting) return
@@ -551,13 +573,33 @@ export default function App() {
       try { localStorage.setItem('mictuner.output-device', deviceId) } catch { /* Device selection remains active for this session. */ }
       const label = outputDevices.find((device) => device.deviceId === deviceId)?.label ?? 'Системный выход'
       showToast(
-        wasConnected ? `Выходной сигнал направлен: ${label}` : `Выход «${label}» будет применён после подключения микрофона`,
-        wasConnected ? 'success' : 'info',
+        wasConnected
+          ? monitoring ? `Выходной сигнал направлен: ${label}` : `Маршрут выбран: ${label}. Включите «Вывод и прослушивание», чтобы отправить сигнал.`
+          : `Выход «${label}» будет применён после подключения микрофона`,
+        wasConnected && monitoring ? 'success' : 'info',
       )
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Не удалось выбрать выходное устройство', 'error')
     }
-  }, [engine, outputDevices, showToast])
+  }, [engine, monitoring, outputDevices, showToast])
+
+  const selectMonitorDevice = useCallback(async (deviceId: string) => {
+    const wasConnected = engine.isConnected
+    try {
+      if (wasConnected) await engine.setMonitorDevice(deviceId)
+      setSelectedMonitorDeviceId(deviceId)
+      try { localStorage.setItem('mictuner.monitor-device', deviceId) } catch { /* Device selection remains active for this session. */ }
+      const label = outputDevices.find((device) => device.deviceId === deviceId)?.label ?? 'Системный выход'
+      showToast(
+        wasConnected
+          ? monitoring ? `Выход прослушивания выбран: ${label}` : `Наушники выбраны: ${label}. Включите «Вывод и прослушивание», чтобы услышать сигнал.`
+          : `Наушники «${label}» будут выбраны после подключения микрофона`,
+        wasConnected && monitoring ? 'success' : 'info',
+      )
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Не удалось выбрать выход прослушивания', 'error')
+    }
+  }, [engine, monitoring, outputDevices, showToast])
 
   const prepareLinuxDiscordRoute = useCallback(async () => {
     const setupAudio = window.mictuner?.setupDiscordAudio
@@ -595,7 +637,7 @@ export default function App() {
       setSelectedOutputDeviceId(routeOutput.deviceId)
       try { localStorage.setItem('mictuner.output-device', routeOutput.deviceId) } catch { /* Keep the route for this session. */ }
       setLinuxDiscordRoute({ phase: 'ready', sinkName: routeOutput.label, error: null })
-      showToast(`${routeOutput.label} готов — теперь выберите его monitor-вход в Discord`, 'success')
+      showToast(`${routeOutput.label} готов. Включите «Вывод и прослушивание», затем выберите его monitor-вход в Discord.`, 'success')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Не удалось настроить звук Linux.'
       setLinuxDiscordRoute({ phase: 'error', sinkName: null, error: message })
@@ -604,9 +646,13 @@ export default function App() {
   }, [engine, showToast])
 
   const setMonitoringState = useCallback((enabled: boolean) => {
-    setMonitoring(enabled)
-    engine.setMonitoring(enabled)
-  }, [engine])
+    void engine.setMonitoring(enabled)
+      .then(() => setMonitoring(enabled))
+      .catch((error: unknown) => {
+        setMonitoring(false)
+        showToast(error instanceof Error ? error.message : 'Не удалось включить прослушивание', 'error')
+      })
+  }, [engine, showToast])
 
   const setProcessingBypassState = useCallback((enabled: boolean) => {
     setProcessingBypassed(enabled)
@@ -665,8 +711,10 @@ export default function App() {
       outputDevices={outputDevices}
       selectedDeviceId={selectedDeviceId}
       selectedOutputDeviceId={selectedOutputDeviceId}
+      selectedMonitorDeviceId={selectedMonitorDeviceId}
       onSelectDevice={selectDevice}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
+      onSelectMonitorDevice={(id) => void selectMonitorDevice(id)}
       onAutoLevel={autoLevelInput}
       connected={connected}
       connecting={connecting}
@@ -707,6 +755,7 @@ export default function App() {
       outputDevices={outputDevices}
       selectedDeviceId={selectedDeviceId}
       selectedOutputDeviceId={selectedOutputDeviceId}
+      selectedMonitorDeviceId={selectedMonitorDeviceId}
       captureSettings={captureSettings}
       onCaptureSettingChange={updateCaptureSetting}
       connected={connected}
@@ -718,6 +767,7 @@ export default function App() {
       onThemeChange={setTheme}
       onSelectDevice={(id) => void selectDevice(id)}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
+      onSelectMonitorDevice={(id) => void selectMonitorDevice(id)}
       onRefresh={() => void refreshDevices()}
       onConnectMicrophone={() => void toggleConnection()}
       onMonitoringChange={setMonitoringState}
@@ -728,7 +778,6 @@ export default function App() {
       onOpenReleases={openReleases}
       onInstallUpdate={installDownloadedUpdate}
       onOpenWindowsSoundSettings={openWindowsSoundSettings}
-      onOpenWindowsVirtualCableWebsite={openWindowsVirtualCableWebsite}
       onOpenBlackHoleWebsite={openBlackHoleWebsite}
     />
   )

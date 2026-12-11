@@ -14,33 +14,59 @@ export function createSceneSamples(sampleRate, scene, random = Math.random) {
   const right = new Float32Array(frameCount)
 
   if (scene === 'tank') {
-    const clanks = [1.35, 4.2, 6.65]
+    const clanks = [1.05, 2.85, 4.7, 6.55]
+    const phaseStep = (2 * Math.PI) / sampleRate
+    let enginePhase = 0
+    let rattleLeft = 0
+    let rattleRight = 0
+
     for (let frame = 0; frame < frameCount; frame += 1) {
       const time = frame / sampleRate
-      const idle = 1 + 0.12 * Math.sin(2 * Math.PI * 0.22 * time)
+      // A diesel-like firing rhythm: the RPM breathes slowly but returns to the
+      // same phase at the eight-second loop boundary.
+      const rpmHz = 34 + 1.1 * Math.sin(2 * Math.PI * 0.25 * time) + 0.3 * Math.sin(2 * Math.PI * 0.5 * time + 0.35)
+      const idle = 1 + 0.065 * Math.sin(2 * Math.PI * 0.25 * time) + 0.025 * Math.sin(2 * Math.PI * 0.5 * time + 0.5)
       const engineLeft = idle * (
-        0.075 * Math.sin(2 * Math.PI * 47 * time)
-        + 0.032 * Math.sin(2 * Math.PI * 71 * time + 0.4)
-        + 0.018 * Math.sin(2 * Math.PI * 119 * time)
+        0.078 * Math.sin(enginePhase)
+        + 0.038 * Math.sin(2 * enginePhase + 0.24)
+        + 0.021 * Math.sin(3 * enginePhase + 0.55)
+        + 0.011 * Math.sin(4 * enginePhase + 0.82)
       )
       const engineRight = idle * (
-        0.072 * Math.sin(2 * Math.PI * 48.5 * time + 0.08)
-        + 0.03 * Math.sin(2 * Math.PI * 73 * time + 0.55)
-        + 0.016 * Math.sin(2 * Math.PI * 117 * time + 0.2)
+        0.074 * Math.sin(enginePhase + 0.045)
+        + 0.035 * Math.sin(2 * enginePhase + 0.31)
+        + 0.023 * Math.sin(3 * enginePhase + 0.66)
+        + 0.01 * Math.sin(4 * enginePhase + 0.96)
       )
-      const rattleLeft = (random() * 2 - 1) * 0.006
-      const rattleRight = (random() * 2 - 1) * 0.006
+
+      const whiteLeft = random() * 2 - 1
+      const whiteRight = random() * 2 - 1
+      rattleLeft += 0.035 * (whiteLeft - rattleLeft)
+      rattleRight += 0.035 * (whiteRight - rattleRight)
+      const trackCycle = (time * 4) % 1
+      const trackPulse = Math.exp(-trackCycle * 26) * Math.sin(2 * Math.PI * 68 * trackCycle) * 0.004
+
       let clankLeft = 0
       let clankRight = 0
       for (const start of clanks) {
         const elapsed = time - start
-        if (elapsed < 0 || elapsed > 0.24) continue
-        const decay = Math.exp(-elapsed * 18)
-        clankLeft += decay * (0.045 * Math.sin(2 * Math.PI * 310 * elapsed) + 0.018 * Math.sin(2 * Math.PI * 540 * elapsed))
-        clankRight += decay * (0.04 * Math.sin(2 * Math.PI * 295 * elapsed) + 0.02 * Math.sin(2 * Math.PI * 505 * elapsed))
+        if (elapsed < 0 || elapsed > 0.32) continue
+        const attack = Math.min(1, elapsed * 110)
+        const decay = attack * Math.exp(-elapsed * 13)
+        clankLeft += decay * (
+          0.035 * Math.sin(2 * Math.PI * 245 * elapsed)
+          + 0.021 * Math.sin(2 * Math.PI * 418 * elapsed + 0.2)
+          + 0.012 * Math.sin(2 * Math.PI * 735 * elapsed)
+        )
+        clankRight += decay * (
+          0.032 * Math.sin(2 * Math.PI * 232 * elapsed + 0.12)
+          + 0.022 * Math.sin(2 * Math.PI * 395 * elapsed + 0.3)
+          + 0.011 * Math.sin(2 * Math.PI * 690 * elapsed + 0.1)
+        )
       }
-      left[frame] = clampSample(engineLeft + rattleLeft + clankLeft)
-      right[frame] = clampSample(engineRight + rattleRight + clankRight)
+
+      left[frame] = clampSample(engineLeft + rattleLeft * 0.09 + trackPulse + clankLeft)
+      right[frame] = clampSample(engineRight + rattleRight * 0.09 - trackPulse * 0.82 + clankRight)
     }
   } else {
     let windLeft = 0
@@ -54,30 +80,77 @@ export function createSceneSamples(sampleRate, scene, random = Math.random) {
       right[frame] = clampSample(windRight * 0.18 + whiteRight * 0.007)
     }
 
-    const addDistantShot = (startSeconds, pan, strength) => {
-      const startFrame = Math.round(startSeconds * sampleRate)
-      const shotFrames = Math.min(Math.round(sampleRate * 0.82), frameCount - startFrame)
-      const leftPan = Math.sqrt((1 - pan) / 2)
-      const rightPan = Math.sqrt((1 + pan) / 2)
-      for (let offset = 0; offset < shotFrames; offset += 1) {
-        const time = offset / sampleRate
-        const crack = (random() * 2 - 1) * 0.3 * Math.exp(-time * 48)
-        const boom = Math.sin(2 * Math.PI * (92 - 34 * time) * time) * 0.22 * Math.exp(-time * 5.3)
-        const echoTime = Math.max(0, time - 0.16)
-        const echo = time > 0.16
-          ? Math.sin(2 * Math.PI * (138 - 22 * echoTime) * echoTime) * 0.055 * Math.exp(-echoTime * 8)
-          : 0
-        const sample = (crack + boom + echo) * strength
-        left[startFrame + offset] = clampSample((left[startFrame + offset] ?? 0) + sample * leftPan)
-        right[startFrame + offset] = clampSample((right[startFrame + offset] ?? 0) + sample * rightPan)
-      }
-    }
-
-    addDistantShot(0.9, -0.55, 0.78)
-    addDistantShot(3.55, 0.35, 0.72)
-    addDistantShot(6.65, 0.76, 0.82)
-    addDistantShot(10.05, -0.15, 0.75)
+    // Distant gunfire and explosions are mixed from the bundled CC0 recordings
+    // by AudioEngine; this function intentionally creates only the wind bed.
   }
 
   return { left, right, durationSeconds }
+}
+
+export function mixSceneClip(destination, clip, {
+  targetSampleRate,
+  startSeconds = 0,
+  gain = 1,
+  pan = 0,
+  lowpassHz = Number.POSITIVE_INFINITY,
+} = {}) {
+  if (!destination?.left || !destination?.right || !clip?.left) {
+    throw new TypeError('Scene and clip audio must contain left-channel samples.')
+  }
+  if (!Number.isFinite(targetSampleRate) || targetSampleRate <= 0) {
+    throw new RangeError('Target sample rate must be a positive finite number.')
+  }
+  const sourceSampleRate = clip.sampleRate ?? targetSampleRate
+  if (!Number.isFinite(sourceSampleRate) || sourceSampleRate <= 0) {
+    throw new RangeError('Clip sample rate must be a positive finite number.')
+  }
+  if (!Number.isFinite(startSeconds) || startSeconds < 0 || !Number.isFinite(gain) || gain < 0) {
+    throw new RangeError('Clip start time and gain must be non-negative finite numbers.')
+  }
+
+  const frameCount = Math.min(destination.left.length, destination.right.length)
+  const startFrame = Math.round(startSeconds * targetSampleRate)
+  if (startFrame >= frameCount || !clip.left.length) return destination
+
+  const sourceRight = clip.right ?? clip.left
+  const sourceFrameCount = Math.min(clip.left.length, sourceRight.length)
+  const sourceStep = sourceSampleRate / targetSampleRate
+  const framesToMix = Math.min(
+    frameCount - startFrame,
+    Math.ceil(sourceFrameCount / sourceStep),
+  )
+  const panPosition = Math.max(-1, Math.min(1, pan))
+  const leftPan = panPosition > 0 ? 1 - panPosition : 1
+  const rightPan = panPosition < 0 ? 1 + panPosition : 1
+  const cutoff = Number.isFinite(lowpassHz)
+    ? Math.max(20, Math.min(targetSampleRate * 0.49, lowpassHz))
+    : Number.POSITIVE_INFINITY
+  const lowpassAlpha = Number.isFinite(cutoff)
+    ? 1 - Math.exp((-2 * Math.PI * cutoff) / targetSampleRate)
+    : 1
+  let filteredLeft = 0
+  let filteredRight = 0
+
+  for (let offset = 0; offset < framesToMix; offset += 1) {
+    const sourcePosition = offset * sourceStep
+    const sourceIndex = Math.min(sourceFrameCount - 1, Math.floor(sourcePosition))
+    const nextSourceIndex = Math.min(sourceFrameCount - 1, sourceIndex + 1)
+    const fraction = sourcePosition - sourceIndex
+    const inputLeft = (clip.left[sourceIndex] ?? 0)
+      + ((clip.left[nextSourceIndex] ?? clip.left[sourceIndex] ?? 0) - (clip.left[sourceIndex] ?? 0)) * fraction
+    const inputRight = (sourceRight[sourceIndex] ?? 0)
+      + ((sourceRight[nextSourceIndex] ?? sourceRight[sourceIndex] ?? 0) - (sourceRight[sourceIndex] ?? 0)) * fraction
+    filteredLeft += lowpassAlpha * (inputLeft - filteredLeft)
+    filteredRight += lowpassAlpha * (inputRight - filteredRight)
+
+    const destinationIndex = startFrame + offset
+    destination.left[destinationIndex] = clampSample(
+      destination.left[destinationIndex] + filteredLeft * gain * leftPan,
+    )
+    destination.right[destinationIndex] = clampSample(
+      destination.right[destinationIndex] + filteredRight * gain * rightPan,
+    )
+  }
+
+  return destination
 }

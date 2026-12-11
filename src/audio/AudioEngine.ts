@@ -10,7 +10,12 @@ import {
   type ProcessingSettings,
   type VoiceSettings,
 } from './types'
-import { createSceneSamples, type SceneAmbience } from './scene-audio.mjs'
+import { createSceneSamples, mixSceneClip, type SceneAmbience } from './scene-audio.mjs'
+import { hasSeparateMonitorOutput } from './monitor-routing.mjs'
+import trenchExplosionUrl from './assets/trench-explosion.ogg?inline'
+import trenchExplosionLowUrl from './assets/trench-explosion-low.ogg?inline'
+import trenchGunfireUrl from './assets/trench-gunfire.ogg?inline'
+import trenchGunshotUrl from './assets/trench-gunshot.ogg?inline'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
 const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
@@ -38,8 +43,55 @@ function readLevel(data: Float32Array) {
   return { rmsDb: toDb(rms), peakDb: toDb(peak) }
 }
 
-function makeSceneBuffer(context: AudioContext, scene: SceneAmbience) {
+const trenchEventAssets = [
+  { url: trenchGunfireUrl, startSeconds: 0.9, gain: 0.3, pan: -0.55, lowpassHz: 3_600 },
+  { url: trenchGunshotUrl, startSeconds: 3.55, gain: 0.32, pan: 0.35, lowpassHz: 2_800 },
+  { url: trenchExplosionUrl, startSeconds: 6.65, gain: 0.24, pan: 0.76, lowpassHz: 1_950, echoDelaySeconds: 0.22, echoGain: 0.28 },
+  { url: trenchExplosionLowUrl, startSeconds: 9.72, gain: 0.28, pan: -0.15, lowpassHz: 1_500, echoDelaySeconds: 0.18, echoGain: 0.2 },
+] as const
+
+async function decodeSceneAsset(context: AudioContext, url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Не удалось загрузить аудиофайл сцены (${response.status}).`)
+  return context.decodeAudioData(await response.arrayBuffer())
+}
+
+async function makeSceneBuffer(context: AudioContext, scene: SceneAmbience) {
   const samples = createSceneSamples(context.sampleRate, scene)
+
+  if (scene === 'trench') {
+    try {
+      const decodedAssets = await Promise.all(trenchEventAssets.map((asset) => decodeSceneAsset(context, asset.url)))
+      trenchEventAssets.forEach((asset, index) => {
+        const decoded = decodedAssets[index]
+        if (!decoded) return
+        const clip = {
+          left: decoded.getChannelData(0),
+          right: decoded.numberOfChannels > 1 ? decoded.getChannelData(1) : undefined,
+          sampleRate: decoded.sampleRate,
+        }
+        mixSceneClip(samples, clip, {
+          targetSampleRate: context.sampleRate,
+          startSeconds: asset.startSeconds,
+          gain: asset.gain,
+          pan: asset.pan,
+          lowpassHz: asset.lowpassHz,
+        })
+        if ('echoDelaySeconds' in asset && 'echoGain' in asset) {
+          mixSceneClip(samples, clip, {
+            targetSampleRate: context.sampleRate,
+            startSeconds: asset.startSeconds + asset.echoDelaySeconds,
+            gain: asset.gain * asset.echoGain,
+            pan: -asset.pan * 0.55,
+            lowpassHz: asset.lowpassHz * 0.68,
+          })
+        }
+      })
+    } catch (error) {
+      console.warn('Не удалось декодировать аудио сцены «Окоп»; оставлено только фоновое окружение.', error)
+    }
+  }
+
   const buffer = context.createBuffer(2, samples.left.length, context.sampleRate)
   buffer.getChannelData(0).set(samples.left)
   buffer.getChannelData(1).set(samples.right)
@@ -72,8 +124,14 @@ export class AudioEngine {
   private tankHighPass: BiquadFilterNode | null = null
   private tankLowPass: BiquadFilterNode | null = null
   private tankBody: BiquadFilterNode | null = null
+  private tankIntercomResonance: BiquadFilterNode | null = null
+  private tankVibrationGain: GainNode | null = null
+  private tankVibrationOscillator: OscillatorNode | null = null
+  private tankVibrationDepth: GainNode | null = null
   private tankShaper: WaveShaperNode | null = null
   private tankWetGain: GainNode | null = null
+  private tankReflectionDelay: DelayNode | null = null
+  private tankReflectionGain: GainNode | null = null
   private tankSceneSource: AudioBufferSourceNode | null = null
   private tankSceneGain: GainNode | null = null
   private trenchSceneSource: AudioBufferSourceNode | null = null
@@ -103,7 +161,14 @@ export class AudioEngine {
   private bypassPathGain: GainNode | null = null
   private bypassEnabled = false
   private outputGain: GainNode | null = null
+  private outputRouteGain: GainNode | null = null
   private monitorGain: GainNode | null = null
+  private monitorDestination: MediaStreamAudioDestinationNode | null = null
+  private monitorAudioElement: HTMLAudioElement | null = null
+  private outputDeviceId = ''
+  private monitorDeviceId = ''
+  private defaultOutputDeviceId = ''
+  private monitoringEnabled = false
   private recordDestination: MediaStreamAudioDestinationNode | null = null
   private recorder: MediaRecorder | null = null
   private recordingParts: BlobPart[] = []
@@ -150,6 +215,11 @@ export class AudioEngine {
   async listOutputDevices(): Promise<AudioOutputDevice[]> {
     if (!navigator.mediaDevices?.enumerateDevices) return []
     const devices = await navigator.mediaDevices.enumerateDevices()
+    const defaultGroupId = devices.find((device) => device.kind === 'audiooutput' && device.deviceId === 'default')?.groupId
+    this.defaultOutputDeviceId = defaultGroupId
+      ? devices.find((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default' && device.groupId === defaultGroupId)?.deviceId ?? ''
+      : ''
+    this.syncMonitorPlayback()
     return devices
       .filter((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default')
       .map((device, index) => ({
@@ -165,6 +235,41 @@ export class AudioEngine {
       throw new Error('Выбор выходного устройства не поддерживается этой версией приложения')
     }
     await contextWithSink.setSinkId(deviceId)
+    this.outputDeviceId = deviceId
+    this.syncMonitorPlayback()
+  }
+
+  async setMonitorDevice(deviceId: string) {
+    const monitorAudio = this.monitorAudioElement
+    if (monitorAudio) {
+      const audioWithSink = monitorAudio as HTMLAudioElement & { setSinkId?: (sinkId: string) => Promise<void> }
+      if (audioWithSink.setSinkId) {
+        await audioWithSink.setSinkId(deviceId)
+      } else if (deviceId) {
+        throw new Error('Выбор отдельного устройства прослушивания не поддерживается этой версией приложения')
+      }
+    }
+    this.monitorDeviceId = deviceId
+    this.syncMonitorPlayback()
+  }
+
+  private shouldPlayMonitorSeparately() {
+    const outputDeviceId = this.outputDeviceId || this.defaultOutputDeviceId
+    const monitorDeviceId = this.monitorDeviceId || this.defaultOutputDeviceId
+    return this.monitoringEnabled && hasSeparateMonitorOutput(outputDeviceId, monitorDeviceId)
+  }
+
+  private syncMonitorPlayback() {
+    if (!this.context || !this.outputRouteGain || !this.monitorGain || !this.monitorAudioElement) return
+    const now = this.context.currentTime
+    const shouldPlay = this.shouldPlayMonitorSeparately()
+    this.outputRouteGain.gain.setTargetAtTime(this.monitoringEnabled ? 0.55 : 0, now, 0.025)
+    this.monitorGain.gain.setTargetAtTime(shouldPlay ? 0.55 : 0, now, 0.025)
+    if (!shouldPlay) {
+      this.monitorAudioElement.pause()
+      return
+    }
+    if (this.monitorAudioElement.paused) void this.monitorAudioElement.play().catch(() => undefined)
   }
 
   async connect(
@@ -206,6 +311,11 @@ export class AudioEngine {
       }
     }
 
+    const [tankSceneBuffer, trenchSceneBuffer] = await Promise.all([
+      makeSceneBuffer(context, 'tank'),
+      makeSceneBuffer(context, 'trench'),
+    ])
+
     const source = context.createMediaStreamSource(stream)
     const inputGain = context.createGain()
     const inputAnalyser = context.createAnalyser()
@@ -228,14 +338,20 @@ export class AudioEngine {
     const tankHighPass = context.createBiquadFilter()
     const tankLowPass = context.createBiquadFilter()
     const tankBody = context.createBiquadFilter()
+    const tankIntercomResonance = context.createBiquadFilter()
+    const tankVibrationGain = context.createGain()
+    const tankVibrationOscillator = context.createOscillator()
+    const tankVibrationDepth = context.createGain()
     const tankShaper = context.createWaveShaper()
     const tankWetGain = context.createGain()
+    const tankReflectionDelay = context.createDelay(0.08)
+    const tankReflectionGain = context.createGain()
     const tankSceneSource = context.createBufferSource()
-    tankSceneSource.buffer = makeSceneBuffer(context, 'tank')
+    tankSceneSource.buffer = tankSceneBuffer
     tankSceneSource.loop = true
     const tankSceneGain = context.createGain()
     const trenchSceneSource = context.createBufferSource()
-    trenchSceneSource.buffer = makeSceneBuffer(context, 'trench')
+    trenchSceneSource.buffer = trenchSceneBuffer
     trenchSceneSource.loop = true
     const trenchSceneFilter = context.createBiquadFilter()
     trenchSceneFilter.type = 'lowpass'
@@ -263,11 +379,18 @@ export class AudioEngine {
     const processedPathGain = context.createGain()
     const bypassPathGain = context.createGain()
     const outputGain = context.createGain()
+    const outputRouteGain = context.createGain()
     const outputAnalyser = context.createAnalyser()
     const monitorGain = context.createGain()
+    const monitorDestination = context.createMediaStreamDestination()
+    const monitorAudioElement = document.createElement('audio')
+    monitorAudioElement.preload = 'none'
+    monitorAudioElement.volume = 1
+    monitorAudioElement.srcObject = monitorDestination.stream
     const recordDestination = context.createMediaStreamDestination()
 
     monitorGain.gain.value = 0
+    outputRouteGain.gain.value = 0
     voiceDryGain.gain.value = 1
     robotModulator.gain.value = 0
     alienModulator.gain.value = 0
@@ -302,16 +425,28 @@ export class AudioEngine {
     radioShaper.curve = makeSaturationCurve(36)
     radioShaper.oversample = '2x'
     tankHighPass.type = 'highpass'
-    tankHighPass.frequency.value = 125
+    tankHighPass.frequency.value = 185
+    tankHighPass.Q.value = 0.72
     tankLowPass.type = 'lowpass'
-    tankLowPass.frequency.value = 1_850
+    tankLowPass.frequency.value = 2_850
+    tankLowPass.Q.value = 0.78
     tankBody.type = 'peaking'
-    tankBody.frequency.value = 430
-    tankBody.Q.value = 1.1
-    tankBody.gain.value = 4.5
-    tankShaper.curve = makeSaturationCurve(48)
+    tankBody.frequency.value = 360
+    tankBody.Q.value = 0.9
+    tankBody.gain.value = 2.5
+    tankIntercomResonance.type = 'peaking'
+    tankIntercomResonance.frequency.value = 1_080
+    tankIntercomResonance.Q.value = 1.25
+    tankIntercomResonance.gain.value = 2.2
+    tankVibrationGain.gain.value = 0.985
+    tankVibrationOscillator.type = 'sine'
+    tankVibrationOscillator.frequency.value = 38
+    tankVibrationDepth.gain.value = 0.014
+    tankShaper.curve = makeSaturationCurve(34)
     tankShaper.oversample = '2x'
     tankWetGain.gain.value = 0
+    tankReflectionDelay.delayTime.value = 0.023
+    tankReflectionGain.gain.value = 0
     tankSceneGain.gain.value = 0
     trenchSceneGain.gain.value = 0
     pitchFallback.type = 'lowshelf'
@@ -371,9 +506,16 @@ export class AudioEngine {
     compressor.connect(tankHighPass)
     tankHighPass.connect(tankLowPass)
     tankLowPass.connect(tankBody)
-    tankBody.connect(tankShaper)
+    tankBody.connect(tankIntercomResonance)
+    tankIntercomResonance.connect(tankVibrationGain)
+    tankVibrationOscillator.connect(tankVibrationDepth)
+    tankVibrationDepth.connect(tankVibrationGain.gain)
+    tankVibrationGain.connect(tankShaper)
     tankShaper.connect(tankWetGain)
     tankWetGain.connect(processedPathGain)
+    tankShaper.connect(tankReflectionDelay)
+    tankReflectionDelay.connect(tankReflectionGain)
+    tankReflectionGain.connect(processedPathGain)
     const pitchSource: AudioNode = pitchShifter ?? pitchFallback
     compressor.connect(pitchSource)
     pitchSource.connect(pitchWetGain)
@@ -400,8 +542,7 @@ export class AudioEngine {
     echoDelay.connect(echoLowPass)
     echoLowPass.connect(echoWetGain)
     echoWetGain.connect(processedPathGain)
-    // Keep ambience upstream of outputGain so the same mix reaches the selected
-    // sink (for example VB-CABLE), the monitor meter, and test recordings.
+    // Keep ambience upstream of outputGain so voice and scene effects share one mix.
     tankSceneSource.connect(tankSceneGain)
     tankSceneGain.connect(processedPathGain)
     trenchSceneSource.connect(trenchSceneFilter)
@@ -411,11 +552,16 @@ export class AudioEngine {
     processedPathGain.connect(outputGain)
     bypassPathGain.connect(outputGain)
     outputGain.connect(outputAnalyser)
+    // Keep the target-app route opt-in; mirror the same mix through a separate
+    // media element so headphone selection never redirects the main AudioContext.
+    outputGain.connect(outputRouteGain)
+    outputRouteGain.connect(context.destination)
     outputGain.connect(monitorGain)
-    monitorGain.connect(context.destination)
+    monitorGain.connect(monitorDestination)
     outputGain.connect(recordDestination)
     robotOscillator.start()
     alienOscillator.start()
+    tankVibrationOscillator.start()
     tankSceneSource.start()
     trenchSceneSource.start()
 
@@ -444,8 +590,14 @@ export class AudioEngine {
     this.tankHighPass = tankHighPass
     this.tankLowPass = tankLowPass
     this.tankBody = tankBody
+    this.tankIntercomResonance = tankIntercomResonance
+    this.tankVibrationGain = tankVibrationGain
+    this.tankVibrationOscillator = tankVibrationOscillator
+    this.tankVibrationDepth = tankVibrationDepth
     this.tankShaper = tankShaper
     this.tankWetGain = tankWetGain
+    this.tankReflectionDelay = tankReflectionDelay
+    this.tankReflectionGain = tankReflectionGain
     this.tankSceneSource = tankSceneSource
     this.tankSceneGain = tankSceneGain
     this.trenchSceneSource = trenchSceneSource
@@ -474,7 +626,13 @@ export class AudioEngine {
     this.processedPathGain = processedPathGain
     this.bypassPathGain = bypassPathGain
     this.outputGain = outputGain
+    this.outputRouteGain = outputRouteGain
     this.monitorGain = monitorGain
+    this.monitorDestination = monitorDestination
+    this.monitorAudioElement = monitorAudioElement
+    this.outputDeviceId = ''
+    this.monitorDeviceId = ''
+    this.monitoringEnabled = false
     this.recordDestination = recordDestination
     this.controls = { ...settings }
     this.captureControls = { ...captureSettings }
@@ -525,9 +683,30 @@ export class AudioEngine {
     this.bypassPathGain.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.018)
   }
 
-  setMonitoring(enabled: boolean) {
-    if (!this.monitorGain || !this.context) return
-    this.monitorGain.gain.setTargetAtTime(enabled ? 0.55 : 0, this.context.currentTime, 0.025)
+  // The monitoring control is the explicit master switch for both output paths.
+  async setMonitoring(enabled: boolean) {
+    this.monitoringEnabled = enabled
+    if (!this.outputRouteGain || !this.monitorGain || !this.context || !this.monitorAudioElement) return
+
+    const now = this.context.currentTime
+    const shouldPlay = this.shouldPlayMonitorSeparately()
+    this.outputRouteGain.gain.setTargetAtTime(enabled ? 0.55 : 0, now, 0.025)
+    this.monitorGain.gain.setTargetAtTime(shouldPlay ? 0.55 : 0, now, 0.025)
+    if (!shouldPlay) {
+      this.monitorAudioElement.pause()
+      return
+    }
+
+    try {
+      await this.monitorAudioElement.play()
+    } catch {
+      this.monitoringEnabled = false
+      const now = this.context.currentTime
+      this.outputRouteGain.gain.setTargetAtTime(0, now, 0.025)
+      this.monitorGain.gain.setTargetAtTime(0, now, 0.025)
+      this.monitorAudioElement.pause()
+      throw new Error('Не удалось включить прослушивание. Проверьте выбранный выход и разрешение на воспроизведение звука.')
+    }
   }
 
   startRecording() {
@@ -578,6 +757,20 @@ export class AudioEngine {
     this.recorder = null
     this.recordingParts = []
 
+    if (this.context) {
+      const now = this.context.currentTime
+      this.outputRouteGain?.gain.setValueAtTime(0, now)
+      this.monitorGain?.gain.setValueAtTime(0, now)
+    }
+    this.monitorAudioElement?.pause()
+    if (this.monitorAudioElement) this.monitorAudioElement.srcObject = null
+    this.monitorAudioElement = null
+    this.monitorDestination?.stream.getTracks().forEach((track) => track.stop())
+    this.monitorDestination = null
+    this.outputDeviceId = ''
+    this.monitorDeviceId = ''
+    this.monitoringEnabled = false
+
     this.stream?.getTracks().forEach((track) => track.stop())
     this.stream = null
     this.source?.disconnect()
@@ -589,6 +782,10 @@ export class AudioEngine {
     if (this.alienOscillator) {
       try { this.alienOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
       this.alienOscillator = null
+    }
+    if (this.tankVibrationOscillator) {
+      try { this.tankVibrationOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
+      this.tankVibrationOscillator = null
     }
     if (this.tankSceneSource) {
       try { this.tankSceneSource.stop() } catch { /* Buffer source may already be stopped. */ }
@@ -622,8 +819,13 @@ export class AudioEngine {
     this.tankHighPass = null
     this.tankLowPass = null
     this.tankBody = null
+    this.tankIntercomResonance = null
+    this.tankVibrationGain = null
+    this.tankVibrationDepth = null
     this.tankShaper = null
     this.tankWetGain = null
+    this.tankReflectionDelay = null
+    this.tankReflectionGain = null
     this.tankSceneGain = null
     this.trenchSceneFilter = null
     this.trenchSceneGain = null
@@ -649,6 +851,7 @@ export class AudioEngine {
     this.processedPathGain = null
     this.bypassPathGain = null
     this.outputGain = null
+    this.outputRouteGain = null
     this.monitorGain = null
     this.recordDestination = null
     this.latestSnapshot = EMPTY_METER
@@ -704,6 +907,7 @@ export class AudioEngine {
     this.robotWetGain?.gain.setTargetAtTime(robotMix, now, 0.025)
     this.radioWetGain?.gain.setTargetAtTime(radioMix, now, 0.025)
     this.tankWetGain?.gain.setTargetAtTime(tankMix, now, 0.025)
+    this.tankReflectionGain?.gain.setTargetAtTime(tankMix * 0.055, now, 0.04)
     this.tankSceneGain?.gain.setTargetAtTime(tankSceneLevel, now, 0.12)
     this.trenchSceneGain?.gain.setTargetAtTime(trenchSceneLevel, now, 0.12)
     this.pitchWetGain?.gain.setTargetAtTime(pitchMix, now, 0.025)
@@ -718,7 +922,7 @@ export class AudioEngine {
     if (this.alienShaper) this.alienShaper.curve = makeSaturationCurve(Math.min(100, settings.robotDrive + 18))
     if (this.telephoneShaper) this.telephoneShaper.curve = makeSaturationCurve(12 + settings.robotDrive * 0.42)
     if (this.megaphoneShaper) this.megaphoneShaper.curve = makeSaturationCurve(settings.robotDrive)
-    if (this.tankShaper) this.tankShaper.curve = makeSaturationCurve(44 + settings.robotDrive * 0.18)
+    if (this.tankShaper) this.tankShaper.curve = makeSaturationCurve(30 + settings.robotDrive * 0.12)
     if (this.radioShaper) this.radioShaper.curve = makeSaturationCurve(settings.mode === 'trench' ? 62 : 36)
 
     this.radioHighPass?.frequency.setTargetAtTime(settings.mode === 'trench' ? 380 : 320, now, 0.04)

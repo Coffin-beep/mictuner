@@ -20,7 +20,6 @@ let repositoryCheckedAtMs = 0
 
 const RELEASES_PAGE_URL = 'https://github.com/Coffin-beep/mictuner/releases'
 const BLACKHOLE_WEBSITE_URL = 'https://existential.audio/blackhole/'
-const VBCABLE_WEBSITE_URL = 'https://vb-audio.com/Cable/'
 const RELEASES_API_URL = 'https://api.github.com/repos/Coffin-beep/mictuner/releases?per_page=1'
 const REPOSITORY_CACHE_MS = 5 * 60 * 1000
 
@@ -374,10 +373,6 @@ app.whenReady().then(() => {
   ipcMain.handle('mictuner:windows:open-sound-settings', () => {
     if (process.platform !== 'win32') throw new Error('Windows sound settings are only available on Windows')
     return shell.openExternal('ms-settings:sound')
-  })
-  ipcMain.handle('mictuner:windows:open-virtual-cable-website', () => {
-    if (process.platform !== 'win32') throw new Error('VB-CABLE setup guidance is only available on Windows')
-    return shell.openExternal(VBCABLE_WEBSITE_URL)
   })
   ipcMain.handle('mictuner:macos:open-blackhole-website', () => {
     if (process.platform !== 'darwin') throw new Error('BlackHole setup guidance is only available on macOS')

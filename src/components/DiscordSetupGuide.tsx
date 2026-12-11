@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import {
   AlertCircle,
   ArrowRight,
@@ -13,7 +12,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice } from '../audio/types'
-import { findWindowsVirtualCable, isVirtualCableCaptureDevice, isVirtualCablePlaybackDevice, isWindowsStereoMixInput } from '../audio/device-routing.mjs'
+import { findWindowsMicTuneEndpoints, getWindowsMicTuneRouteState, isMicTuneVirtualInputDevice, isMicTuneVirtualOutputDevice } from '../audio/device-routing.mjs'
 import Dropdown, { type DropdownOption } from './Dropdown'
 
 export interface LinuxDiscordRouteState {
@@ -28,6 +27,7 @@ interface DiscordSetupGuideProps {
   outputDevices: AudioOutputDevice[]
   selectedInputDeviceId: string
   selectedOutputDeviceId: string
+  selectedMonitorDeviceId: string
   connected: boolean
   connecting: boolean
   monitoring: boolean
@@ -35,11 +35,11 @@ interface DiscordSetupGuideProps {
   linuxRoute: LinuxDiscordRouteState
   onSelectInputDevice: (deviceId: string) => void
   onSelectOutputDevice: (deviceId: string) => void
+  onSelectMonitorDevice: (deviceId: string) => void
   onConnectMicrophone: () => void
   onMonitoringChange: (enabled: boolean) => void
   onRefreshDevices: () => void
   onOpenWindowsSoundSettings: () => void
-  onOpenWindowsVirtualCableWebsite: () => void
   onOpenBlackHoleWebsite: () => void
   onPrepareLinuxRoute: () => void
 }
@@ -54,6 +54,7 @@ export default function DiscordSetupGuide({
   outputDevices,
   selectedInputDeviceId,
   selectedOutputDeviceId,
+  selectedMonitorDeviceId,
   connected,
   connecting,
   monitoring,
@@ -61,43 +62,34 @@ export default function DiscordSetupGuide({
   linuxRoute,
   onSelectInputDevice,
   onSelectOutputDevice,
+  onSelectMonitorDevice,
   onConnectMicrophone,
   onMonitoringChange,
   onRefreshDevices,
   onOpenWindowsSoundSettings,
-  onOpenWindowsVirtualCableWebsite,
   onOpenBlackHoleWebsite,
   onPrepareLinuxRoute,
 }: DiscordSetupGuideProps) {
   const isWindows = platform === 'win32'
   const isLinux = platform === 'linux'
   const isMac = platform === 'darwin'
-  const systemMixInputs = useMemo(
-    () => inputDevices.filter((device) => isWindowsStereoMixInput(device.label)),
-    [inputDevices],
-  )
-  const windowsCable = useMemo(() => findWindowsVirtualCable(inputDevices, outputDevices), [inputDevices, outputDevices])
-  const windowsHasDriverlessRoute = isWindows && systemMixInputs.length > 0
-  const windowsHasCablePair = isWindows && Boolean(windowsCable.discordInput && windowsCable.micTuneOutput)
+  const windowsMicTuneEndpoints = findWindowsMicTuneEndpoints(inputDevices, outputDevices)
   const selectedOutputLabel = outputDevices.find((device) => device.deviceId === selectedOutputDeviceId)?.label ?? ''
-  const windowsCableIsSelected = isWindows && windowsHasCablePair && Boolean(
-    windowsCable.micTuneOutput && windowsCable.micTuneOutput.deviceId === selectedOutputDeviceId,
-  )
+  const windowsRouteState = getWindowsMicTuneRouteState(inputDevices, outputDevices, selectedOutputDeviceId)
+  const windowsHasDriver = isWindows && windowsRouteState !== 'driver-missing'
+  const windowsMicTuneOutputIsSelected = isWindows && windowsRouteState === 'ready'
   const linuxDiscordInput = inputDevices.find((device) => compactDeviceName(device.label).includes('mictunediscord'))
   const linuxRouteIsSelected = compactDeviceName(selectedOutputLabel).includes('mictunediscord')
   const linuxHasDriverlessRoute = isLinux && linuxRoute.phase === 'ready' && linuxRouteIsSelected
   const macLoopbackIsSelected = isMac && /blackhole|loopback|multi.?output/i.test(selectedOutputLabel)
   const macLoopbackInputLabel = /blackhole|multi.?output/i.test(selectedOutputLabel) ? 'BlackHole 2ch' : 'Loopback-вход аудиоинтерфейса'
-  const routeAvailable = windowsHasDriverlessRoute || windowsCableIsSelected || linuxHasDriverlessRoute || macLoopbackIsSelected
-  const windowsRouteLabel = windowsCableIsSelected || windowsHasCablePair
-    ? 'VB-CABLE'
-    : windowsHasDriverlessRoute ? 'Stereo Mix' : 'Нужен маршрут'
+  const routeAvailable = windowsMicTuneOutputIsSelected || linuxHasDriverlessRoute || macLoopbackIsSelected
+  const windowsRouteLabel = windowsMicTuneOutputIsSelected ? 'MicTune Virtual Output' : 'MicTune Driver'
   const inputOptions: DropdownOption[] = [
     { value: '', label: 'Системный микрофон', description: 'Микрофон, выбранный в Windows/macOS/Linux' },
     ...inputDevices
       .filter((device) => device.deviceId
-        && !isWindowsStereoMixInput(device.label)
-        && !isVirtualCableCaptureDevice(device.label)
+        && !isMicTuneVirtualInputDevice(device.label)
         && !compactDeviceName(device.label).includes('mictunediscord'))
       .map((device) => ({ value: device.deviceId, label: device.label, description: 'Ваш настоящий микрофон' })),
   ]
@@ -106,22 +98,35 @@ export default function DiscordSetupGuide({
     ...outputDevices.map((device) => ({
       value: device.deviceId,
       label: device.label,
-      description: isVirtualCablePlaybackDevice(device.label)
-        ? 'VB-CABLE: приложение сможет выбрать CABLE Output как микрофон'
-        : 'Куда MicTune отправляет обработанный голос',
+      description: isMicTuneVirtualOutputDevice(device.label)
+        ? 'Виртуальный выход MicTune для целевого приложения'
+        : 'Куда MicTune отправляет обработанный сигнал',
     })),
   ]
+  const monitorOptions: DropdownOption[] = [
+    { value: '', label: 'Системный выход', description: 'Наушники, выбранные в системе' },
+    ...outputDevices
+      .filter((device) => !isMicTuneVirtualOutputDevice(device.label) || device.deviceId === selectedMonitorDeviceId)
+      .map((device) => {
+        const isAppRoute = isMicTuneVirtualOutputDevice(device.label)
+        return {
+          value: device.deviceId,
+          label: device.label,
+          description: isAppRoute ? 'Маршрут MicTune для приложения, не для мониторинга' : 'Отдельное устройство для наушников',
+          disabled: isAppRoute,
+        }
+      }),
+  ]
+  const monitorSharesOutputRoute = selectedMonitorDeviceId === selectedOutputDeviceId
 
   const badge = isWindows
-    ? windowsCableIsSelected
-      ? { label: 'VB-CABLE готов', kind: 'ready' }
-      : windowsHasDriverlessRoute
-        ? { label: 'Stereo Mix найден', kind: 'ready' }
-        : windowsHasCablePair
-          ? { label: 'VB-CABLE найден', kind: 'attention' }
-          : connected
-            ? { label: 'Нужен виртуальный маршрут', kind: 'attention' }
-            : { label: 'Проверим устройства', kind: 'neutral' }
+    ? windowsMicTuneOutputIsSelected
+      ? { label: 'MicTune Virtual Audio готов', kind: 'ready' }
+      : windowsHasDriver
+        ? { label: 'Выберите выход MicTune', kind: 'attention' }
+        : connected
+          ? { label: 'Драйвер MicTune пока недоступен', kind: 'attention' }
+          : { label: 'Проверим устройства', kind: 'neutral' }
     : isLinux
       ? linuxHasDriverlessRoute
         ? { label: 'Маршрут готов', kind: 'ready' }
@@ -134,13 +139,11 @@ export default function DiscordSetupGuide({
           : { label: 'Нужен loopback-вход', kind: 'attention' }
         : { label: 'Откройте настольную версию', kind: 'neutral' }
 
-  const discordInputLabel = windowsCableIsSelected
-    ? windowsCable.discordInput?.label
-    : windowsHasDriverlessRoute
-      ? systemMixInputs[0]?.label
-      : windowsCable.discordInput?.label
-        ?? linuxDiscordInput?.label
-        ?? (linuxRoute.sinkName ? `Monitor of ${linuxRoute.sinkName}` : 'Monitor of MicTune-Discord')
+  const discordInputLabel = windowsMicTuneEndpoints.targetAppInput?.label
+    ?? linuxDiscordInput?.label
+    ?? (linuxRoute.sinkName
+      ? `Monitor of ${linuxRoute.sinkName}`
+      : isLinux ? 'Monitor of MicTune-Discord' : 'MicTune Virtual Microphone')
 
   return (
     <section className="panel discord-guide-panel" aria-labelledby="discord-guide-title">
@@ -148,7 +151,7 @@ export default function DiscordSetupGuide({
         <div className="discord-guide-copy">
           <span className="discord-guide-eyebrow"><AudioLines size={15} /> Виртуальный аудиовыход</span>
           <h2 id="discord-guide-title">Обработанный голос в приложениях</h2>
-          <p>Направьте голос MicTune в Discord, OBS, игру, видеозвонок или любое другое приложение. Для отдельного виртуального выхода в Windows используйте VB-CABLE: его системный драйвер устанавливается один раз, после чего появятся вход и выход кабеля.</p>
+          <p>Направьте обработанный голос MicTune в Discord, OBS, игру, видеозвонок или другое приложение. В Windows системный виртуальный драйвер MicTune пока отложен и не поставляется в версии 1.7.0; на Linux маршрут можно создать через PulseAudio/PipeWire-Pulse.</p>
         </div>
         <span className={`discord-route-badge is-${badge.kind}`}>
           {badge.kind === 'ready' ? <Check size={14} /> : badge.kind === 'attention' ? <AlertCircle size={14} /> : <CircleHelp size={14} />}
@@ -209,7 +212,7 @@ export default function DiscordSetupGuide({
         <article className={`discord-step-card ${routeAvailable ? 'is-complete' : ''}`}>
           <div className="discord-step-heading">
             <span className="discord-step-number">{routeAvailable ? <Check size={14} /> : '02'}</span>
-            <div><h3>Настройте виртуальный выход</h3><p>{isWindows ? 'CABLE Input — выход MicTune' : isLinux ? 'Создаём маршрут средствами системы' : 'Куда отправить голос MicTune'}</p></div>
+            <div><h3>Настройте виртуальный выход</h3><p>{isWindows ? 'MicTune Virtual Output — выход приложения' : isLinux ? 'Создаём маршрут средствами системы' : 'Куда отправить голос MicTune'}</p></div>
           </div>
 
           <label className="discord-guide-label" htmlFor="discord-guide-output">Выход MicTune</label>
@@ -222,29 +225,21 @@ export default function DiscordSetupGuide({
             options={outputOptions}
           />
 
-          {isWindows && windowsHasCablePair ? (
-            <div className={`discord-route-status ${windowsCableIsSelected ? 'is-ready-status' : ''}`} role="status">
-              {windowsCableIsSelected ? <Check size={14} /> : <Volume2 size={14} />}
+          {isWindows && windowsHasDriver ? (
+            <div className={`discord-route-status ${windowsMicTuneOutputIsSelected ? 'is-ready-status' : ''}`} role="status">
+              {windowsMicTuneOutputIsSelected ? <Check size={14} /> : <Volume2 size={14} />}
               <span>
-                <strong>{windowsCableIsSelected ? 'Виртуальный выход MicTune готов' : 'VB-CABLE найден — можно подключить'}</strong>
-                <small>MicTune отправит звук в {windowsCable.micTuneOutput?.label}. В целевом приложении выберите {windowsCable.discordInput?.label} как микрофон.</small>
+                <strong>{windowsMicTuneOutputIsSelected ? 'Виртуальный выход MicTune готов' : 'Выберите MicTune Virtual Output'}</strong>
+                <small>При включённом выводе MicTune отправит сигнал в {windowsMicTuneEndpoints.micTuneOutput?.label}. В целевом приложении выберите {windowsMicTuneEndpoints.targetAppInput?.label} как микрофон.</small>
               </span>
-              {!windowsCableIsSelected && <button type="button" className="discord-route-select-link" onClick={() => onSelectOutputDevice(windowsCable.micTuneOutput!.deviceId)}>Направить звук</button>}
-            </div>
-          ) : isWindows && systemMixInputs.length > 0 ? (
-            <div className="discord-route-status is-ready-status" role="status">
-              <Check size={14} />
-              <span><strong>Найдено: {systemMixInputs.map((device) => device.label).join(', ')}</strong><small>Встроенный Stereo Mix можно выбрать как вход приложения; MicTune должен выводить на захватываемый им выход.</small></span>
-            </div>
-          ) : isWindows && (windowsCable.discordInput || windowsCable.micTuneOutput) ? (
-            <div className="discord-route-status is-warning-status" role="status">
-              <AlertCircle size={14} />
-              <span><strong>VB-CABLE найден не полностью</strong><small>{windowsCable.discordInput ? `${windowsCable.discordInput.label} уже виден, но MicTune не видит CABLE Input в списке выходов.` : `${windowsCable.micTuneOutput?.label} виден, но не найден CABLE Output для целевого приложения.`} Нажмите «Обновить устройства» ниже.</small></span>
+              {!windowsMicTuneOutputIsSelected && <button type="button" className="discord-route-select-link" onClick={() => onSelectOutputDevice(windowsMicTuneEndpoints.micTuneOutput!.deviceId)}>Направить звук</button>}
             </div>
           ) : isWindows ? (
-            <div className={`discord-route-status ${connected ? 'is-warning-status' : ''}`} role="status">
+            <div className="discord-route-status is-warning-status" role="status">
               {connected ? <AlertCircle size={14} /> : <CircleHelp size={14} />}
-              <span><strong>{connected ? 'Виртуальный выход пока не найден' : 'Подключите микрофон, чтобы проверить устройства'}</strong><small>{connected ? 'Windows требует системный аудиодрайвер. Установите VB-CABLE один раз, затем обновите список устройств; MicTune не устанавливает драйвер без подтверждения.' : 'Windows показывает названия аудиоустройств после разрешения доступа к микрофону.'}</small></span>
+              <span><strong>{connected ? 'Драйвер MicTune не найден' : 'Подключите микрофон, чтобы проверить устройства'}</strong><small>{connected
+                ? 'В этой версии подписанный виртуальный драйвер MicTune ещё не поставляется. Сторонний драйвер не нужен и не устанавливается; доступность маршрута появится после выпуска собственного драйвера.'
+                : 'После подключения MicTune проверит, установлены ли виртуальные вход и выход собственного драйвера.'}</small></span>
             </div>
           ) : null}
 
@@ -280,46 +275,50 @@ export default function DiscordSetupGuide({
             <span className="discord-step-number">03</span>
             <div><h3>Выберите вход в приложении</h3><p>Discord, OBS, игра или звонок</p></div>
           </div>
-          {routeAvailable && (
-            <div className="discord-monitor-control">
-              <button
-                type="button"
-                className={`button ${monitoring ? 'button-secondary' : 'button-primary'} discord-guide-action`}
-                onClick={() => onMonitoringChange(!monitoring)}
-                disabled={!connected}
-                aria-pressed={monitoring}
-              >
-                {monitoring ? <Check size={15} /> : <Volume2 size={15} />}
-                {monitoring ? 'Вывод звука включён' : 'Включить вывод звука'}
-              </button>
-              <small>{monitoring
-                ? 'Обработанный голос отправляется на выбранный выход MicTune.'
-                : isLinux || isMac
-                  ? 'Включите вывод, чтобы выбранный loopback-маршрут получил обработанный звук.'
-                  : windowsCableIsSelected
-                    ? 'Включите вывод MicTune: голос и фоновый звук пойдут в CABLE Output для выбранного приложения.'
-                    : 'Включите вывод, чтобы Stereo Mix мог передать обработанный звук в выбранное приложение.'}
-              </small>
-            </div>
-          )}
-          {isWindows && windowsHasCablePair ? (
+          <div className="discord-monitor-control">
+            <label className="discord-guide-label" htmlFor="discord-monitor-output">Устройство для прослушивания</label>
+            <Dropdown
+              id="discord-monitor-output"
+              className="settings-device-select discord-guide-select"
+              value={selectedMonitorDeviceId}
+              ariaLabel="Выбрать устройство для мониторинга в наушниках"
+              onChange={onSelectMonitorDevice}
+              options={monitorOptions}
+            />
+            <button
+              type="button"
+              className={`button ${monitoring ? 'button-secondary' : 'button-primary'} discord-guide-action`}
+              onClick={() => onMonitoringChange(!monitoring)}
+              disabled={!connected}
+              aria-pressed={monitoring}
+            >
+              {monitoring ? <Check size={15} /> : <Volume2 size={15} />}
+              {monitoring ? 'Вывод и прослушивание включены' : 'Включить вывод и прослушивание'}
+            </button>
+            <small>{monitoring
+              ? monitorSharesOutputRoute
+                ? 'Обработанный сигнал идёт по выбранному маршруту; совпадающий монитор не дублируется.'
+                : 'Один обработанный сигнал одновременно идёт по маршруту для приложения и в выбранные наушники.'
+              : 'Вывод выключен. Включите его, чтобы отправить общий обработанный сигнал в приложение и наушники.'}
+            </small>
+          </div>
+          {isWindows && windowsMicTuneOutputIsSelected ? (
             <ol className="discord-simple-steps">
-              <li>Убедитесь, что MicTune отправляет звук в <strong>{windowsCable.micTuneOutput?.label}</strong>.</li>
-              <li>В настройках аудио нужного приложения выберите <strong>{windowsCable.discordInput?.label}</strong> как микрофон/вход.</li>
-              <li>В MicTune включите «Вывод звука», а в приложении оставьте вывод на обычные наушники.</li>
+              <li>Убедитесь, что выход MicTune выбран как <strong>{windowsMicTuneEndpoints.micTuneOutput?.label}</strong>.</li>
+              <li>В Discord, OBS или другой программе выберите <strong>{discordInputLabel}</strong> как микрофон/вход.</li>
+              <li>При включённом выводе голос и звуки сцены «Окоп» передаются вместе по выбранному маршруту.</li>
             </ol>
-          ) : isWindows && systemMixInputs.length > 0 ? (
+          ) : isWindows && windowsHasDriver ? (
             <ol className="discord-simple-steps">
-              <li>В настройках аудио целевого приложения выберите <strong>{discordInputLabel}</strong> как микрофон/вход.</li>
-              <li>Включите вывод MicTune и проверьте, что приложение получает обработанный сигнал.</li>
-              <li>Помните: Stereo Mix может захватывать и другие звуки Windows.</li>
+              <li>В списке выше выберите <strong>{windowsMicTuneEndpoints.micTuneOutput?.label}</strong> как выход MicTune.</li>
+              <li>В Discord, OBS или другой программе выберите <strong>{discordInputLabel}</strong> как микрофон/вход.</li>
+              <li>Подключите микрофон в MicTune и проверьте индикатор входа в целевой программе.</li>
             </ol>
           ) : isWindows ? (
-            <ol className="discord-simple-steps">
-              <li>Нажмите «Установить VB-CABLE» и скачайте драйвер с сайта разработчика.</li>
-              <li>Запустите установщик от имени администратора и перезагрузите Windows, если она попросит.</li>
-              <li>Вернитесь в MicTune, обновите устройства и направьте звук в CABLE Input.</li>
-            </ol>
+            <div className="discord-route-status is-warning-status">
+              <AlertCircle size={14} />
+              <span><strong>Виртуальный микрофон MicTune пока не доступен в этой версии</strong><small>Собственный подписанный драйвер для Windows ещё не включён в установщик 1.7.0. Не устанавливайте VB-CABLE, Stereo Mix или другой сторонний драйвер; для выпуска драйвера MicTune понадобятся подпись, явное согласие и права администратора.</small></span>
+            </div>
           ) : isLinux ? (
             <ol className="discord-simple-steps">
               <li>В Discord откройте <strong>Настройки → Голос и видео</strong>.</li>
@@ -346,48 +345,29 @@ export default function DiscordSetupGuide({
               <ol className="discord-simple-steps">
                 <li>Установите BlackHole 2ch и перезапустите MicTune. Разрешите доступ к микрофону, если macOS спросит.</li>
                 <li>Подключите физический микрофон и выберите <strong>BlackHole 2ch</strong> в поле «Выход MicTune» выше.</li>
-                <li>Включите вывод звука, затем выберите BlackHole 2ch как вход Discord. Для вывода Discord выберите наушники.</li>
+                <li>Выберите BlackHole 2ch как вход Discord, а наушники — как выход Discord. В MicTune укажите наушники в поле мониторинга и включите «Вывод и прослушивание».</li>
               </ol>
               <button type="button" className="button button-secondary discord-guide-action" onClick={onOpenBlackHoleWebsite}>
                 <ExternalLink size={14} /> Открыть сайт BlackHole
               </button>
-              <small>Чтобы слышать себя в наушниках одновременно, создайте Multi-Output Device в приложении Audio MIDI Setup.</small>
+              <small>Маршрут BlackHole и мониторный выход MicTune выбираются отдельно — Multi-Output Device создавать не нужно.</small>
             </details>
           )}
-          {isWindows && !windowsHasCablePair && (
-            <button type="button" className="button button-secondary discord-guide-action" onClick={onOpenWindowsVirtualCableWebsite}>
-              <ExternalLink size={14} /> Установить VB-CABLE (один раз)
-            </button>
-          )}
-          {isWindows && systemMixInputs.length === 0 && !windowsHasCablePair && (
+          {isWindows && (
             <button type="button" className="button button-secondary discord-guide-action" onClick={onOpenWindowsSoundSettings}>
               <ExternalLink size={14} /> Параметры звука Windows
             </button>
           )}
-          {isWindows && (systemMixInputs.length > 0 || windowsCableIsSelected) && <small className="discord-step-hint is-good">Включите вывод MicTune и проверьте вход в целевом приложении.</small>}
+          {isWindows && windowsMicTuneOutputIsSelected && <small className="discord-step-hint is-good">Виртуальный выход MicTune выбран. Проверьте вход в целевой программе.</small>}
         </article>
       </div>
-
-      {isWindows && connected && systemMixInputs.length === 0 && !windowsHasCablePair && !windowsCable.discordInput && !windowsCable.micTuneOutput && (
-        <div className="discord-no-route-note">
-          <AlertCircle size={15} />
-          <p><strong>MicTune не создаёт системный выход без аудиодрайвера:</strong> установите VB-CABLE один раз. После этого Windows покажет CABLE Input как выход MicTune и CABLE Output как вход для Discord, OBS, игры или другого приложения. Установка драйвера выполняется только с вашего согласия.</p>
-        </div>
-      )}
-
-      {windowsHasDriverlessRoute && !windowsCableIsSelected && (
-        <div className="discord-echo-note">
-          <Volume2 size={15} />
-          <p><strong>Важно:</strong> Stereo Mix может захватывать все звуки компьютера, включая чужие голоса и системные уведомления. Для изолированного голоса MicTune лучше использовать VB-CABLE.</p>
-        </div>
-      )}
 
       <details className="discord-troubleshooting">
         <summary><CircleHelp size={15} /><span>Не получается? Откройте подсказки</span><span className="discord-troubleshooting-chevron">⌄</span></summary>
         <div className="discord-troubleshooting-body">
           <div><strong>В приложении не видно виртуального устройства</strong><span>Нажмите «Обновить устройства» в MicTune. Если вход не появился, перезапустите целевое приложение.</span></div>
           <div><strong>Индикатор MicTune не двигается</strong><span>Проверьте выбранный микрофон, разрешение операционной системы на доступ к нему и состояние подключения в MicTune.</span></div>
-          <div><strong>Приложение не получает обработанный сигнал</strong><span>Включите вывод MicTune и выберите правильный вход: CABLE Output, Stereo Mix или monitor-вход MicTune-Discord.</span></div>
+          <div><strong>Приложение не получает обработанный сигнал</strong><span>Проверьте подключение микрофона, выбранный выходной маршрут и правильный вход: собственного MicTune Virtual Microphone пока нет в версии 1.7.0; в Linux выберите monitor-вход MicTune-Discord.</span></div>
           <div><strong>Возникает эхо или повторный захват звука</strong><span>Используйте наушники. Не направляйте звук приложения в тот же микшер или виртуальный вход, который выбран как микрофон.</span></div>
         </div>
       </details>

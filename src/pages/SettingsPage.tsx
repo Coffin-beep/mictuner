@@ -10,6 +10,7 @@ interface SettingsPageProps {
   outputDevices: AudioOutputDevice[]
   selectedDeviceId: string
   selectedOutputDeviceId: string
+  selectedMonitorDeviceId: string
   captureSettings: CaptureSettings
   onCaptureSettingChange: <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => void
   connected: boolean
@@ -21,6 +22,7 @@ interface SettingsPageProps {
   onThemeChange: (theme: AppTheme) => void
   onSelectDevice: (deviceId: string) => void
   onSelectOutputDevice: (deviceId: string) => void
+  onSelectMonitorDevice: (deviceId: string) => void
   onRefresh: () => void
   onConnectMicrophone: () => void
   onMonitoringChange: (enabled: boolean) => void
@@ -31,7 +33,6 @@ interface SettingsPageProps {
   onOpenReleases: () => void
   onInstallUpdate: () => void
   onOpenWindowsSoundSettings: () => void
-  onOpenWindowsVirtualCableWebsite: () => void
   onOpenBlackHoleWebsite: () => void
 }
 
@@ -118,7 +119,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenWindowsVirtualCableWebsite, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -159,6 +160,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           outputDevices={outputDevices}
           selectedInputDeviceId={selectedDeviceId}
           selectedOutputDeviceId={selectedOutputDeviceId}
+          selectedMonitorDeviceId={selectedMonitorDeviceId}
           connected={connected}
           connecting={connecting}
           monitoring={monitoring}
@@ -166,11 +168,11 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           linuxRoute={linuxDiscordRoute}
           onSelectInputDevice={onSelectDevice}
           onSelectOutputDevice={onSelectOutputDevice}
+          onSelectMonitorDevice={onSelectMonitorDevice}
           onConnectMicrophone={onConnectMicrophone}
           onMonitoringChange={onMonitoringChange}
           onRefreshDevices={onRefresh}
           onOpenWindowsSoundSettings={onOpenWindowsSoundSettings}
-          onOpenWindowsVirtualCableWebsite={onOpenWindowsVirtualCableWebsite}
           onOpenBlackHoleWebsite={onOpenBlackHoleWebsite}
           onPrepareLinuxRoute={onPrepareLinuxRoute}
         />
@@ -200,7 +202,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
         <section className="panel settings-panel">
           <div className="settings-section-head">
             <span className="settings-section-icon"><Headphones size={17} /></span>
-            <div><h2>Мониторинг</h2><p>Прослушивание обработанного сигнала</p></div>
+            <div><h2>Мониторинг</h2><p>Отдельный выход настраивается в карточке маршрута выше</p></div>
           </div>
           <div className={`settings-note ${captureProcessingActive ? 'warning-note' : 'positive-note'}`}>
             <span className="note-icon">{captureProcessingActive ? <AlertCircle size={15} /> : <Check size={15} />}</span>
@@ -304,13 +306,13 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.6.1'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.7.0'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Виртуальный выход — выше</strong><span>Windows: установите VB-CABLE один раз и выберите CABLE Input для MicTune. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
+            <div><strong>Виртуальный выход — выше</strong><span>Windows: отдельный виртуальный микрофон появится после выпуска подписанного драйвера MicTune; сторонние драйверы не требуются. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
   <title id="title">Как подключить обработанный голос MicTune к Discord</title>
-  <desc id="desc">Путь звука: микрофон, обработка в MicTune, системный аудиомаршрут и устройство ввода Discord. В Windows нужен Stereo Mix, если его поддерживает аудиоустройство. В Linux MicTune может создать временный маршрут через PulseAudio или PipeWire-Pulse. В macOS нужен Loopback-драйвер или аудиоинтерфейс с такой функцией.</desc>
+  <desc id="desc">MicTune обрабатывает голос и направляет общий сигнал по выбранному системному аудиомаршруту в Discord и одновременно на отдельный мониторный выход в наушниках. Собственный драйвер Windows MicTune отложен и не входит в версию 1.7.0. В Linux доступен временный маршрут PulseAudio или PipeWire-Pulse; в macOS нужен Loopback-вход.</desc>
   <rect width="1200" height="440" fill="#171a15"/>
 
   <text x="56" y="42" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="13">MicTune / Discord</text>
@@ -29,8 +29,8 @@
     <rect width="255" height="132" rx="12" fill="#1d211b" stroke="#353a32"/>
     <rect x="108" y="16" width="40" height="40" rx="10" fill="#24291f" stroke="#353a32"/>
     <path d="M119 42v-7m6 13V29m6 19V27m6 15v-7" fill="none" stroke="#a8ad9d" stroke-width="1.8" stroke-linecap="round"/>
-    <text x="127.5" y="83" fill="#eef0e7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="500" text-anchor="middle">Системный маршрут</text>
-    <text x="127.5" y="105" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="12" text-anchor="middle">Связывает MicTune и Discord</text>
+    <text x="127.5" y="83" fill="#eef0e7" font-family="Inter,Arial,sans-serif" font-size="15" font-weight="500" text-anchor="middle">Два выхода</text>
+    <text x="127.5" y="105" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="12" text-anchor="middle">Маршрут + наушники</text>
   </g>
   <path d="M873 214h19m-5-5 5 5-5 5" fill="none" stroke="#8c9680" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 
@@ -45,7 +45,7 @@
   <path d="M56 310h1088" stroke="#353a32" stroke-width="1"/>
   <g transform="translate(56 334)">
     <text fill="#eef0e7" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="500">Windows</text>
-    <text y="23" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="12">Stereo Mix — только если его предоставляет аудиоустройство.</text>
+    <text y="23" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="12">Подписанный драйвер MicTune будет доступен после выпуска.</text>
   </g>
   <g transform="translate(448 334)">
     <text fill="#eef0e7" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="500">Linux</text>
@@ -55,5 +55,5 @@
     <text fill="#eef0e7" font-family="Inter,Arial,sans-serif" font-size="14" font-weight="500">macOS</text>
     <text y="23" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="12">Нужен BlackHole или аудиоинтерфейс с Loopback.</text>
   </g>
-  <text x="56" y="410" fill="#7d8476" font-family="Inter,Arial,sans-serif" font-size="11">Без подходящего системного маршрута или оборудования Discord не сможет принять обработанный сигнал.</text>
+  <text x="56" y="410" fill="#7d8476" font-family="Inter,Arial,sans-serif" font-size="11">Один сигнал идёт в Discord и наушники одновременно; включайте его с наушниками, чтобы избежать обратной связи.</text>
 </svg>

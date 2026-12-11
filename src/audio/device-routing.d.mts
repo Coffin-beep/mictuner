@@ -3,15 +3,21 @@ export interface AudioDeviceReference {
   label: string
 }
 
-export interface WindowsVirtualCableEndpoints {
-  discordInput: AudioDeviceReference | null
+export interface WindowsMicTuneEndpoints {
+  targetAppInput: AudioDeviceReference | null
   micTuneOutput: AudioDeviceReference | null
 }
 
-export function isWindowsStereoMixInput(label: string): boolean
-export function isVirtualCablePlaybackDevice(label: string): boolean
-export function isVirtualCableCaptureDevice(label: string): boolean
-export function findWindowsVirtualCable(
+export type WindowsMicTuneRouteState = 'driver-missing' | 'select-output' | 'ready'
+
+export function isMicTuneVirtualOutputDevice(label: string): boolean
+export function isMicTuneVirtualInputDevice(label: string): boolean
+export function findWindowsMicTuneEndpoints(
   inputDevices?: AudioDeviceReference[],
   outputDevices?: AudioDeviceReference[],
-): WindowsVirtualCableEndpoints
+): WindowsMicTuneEndpoints
+export function getWindowsMicTuneRouteState(
+  inputDevices?: AudioDeviceReference[],
+  outputDevices?: AudioDeviceReference[],
+  selectedOutputDeviceId?: string,
+): WindowsMicTuneRouteState
