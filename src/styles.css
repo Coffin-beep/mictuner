@@ -419,8 +419,15 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .toggle:disabled { opacity: 0.42; cursor: not-allowed; }
 .toggle-knob { width: 13px; height: 13px; display: block; border-radius: 50%; background: var(--toggle-knob); transform: translateX(0); transition: transform 150ms var(--ease), background 150ms var(--ease); }
 .toggle.is-checked .toggle-knob { background: var(--toggle-knob-active); transform: translateX(15px); }
-.monitor-warning { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--note-warning); font-size: 9px; line-height: 13px; }
-.monitor-warning span { width: 5px; height: 5px; border-radius: 50%; background: var(--warning); }
+.monitor-device-control { display: grid; gap: 6px; margin-top: 9px; }
+.monitor-device-control > label { color: var(--secondary); font-size: 10px; line-height: 14px; }
+.monitor-device-control > small { color: var(--muted); font-size: 9px; line-height: 13px; }
+.studio-monitor-select { width: 100%; min-width: 0; height: 34px; }
+.studio-monitor-select .dropdown-trigger { padding: 0 9px; font-size: 10px; }
+.studio-monitor-select .dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monitor-routing-note { padding: 8px 9px; margin-top: 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--secondary); background: var(--control-bg); font-size: 9px; line-height: 13px; }
+.monitor-warning { display: flex; align-items: flex-start; gap: 6px; margin-top: 7px; color: var(--note-warning); font-size: 9px; line-height: 13px; }
+.monitor-warning span { width: 5px; height: 5px; flex: 0 0 auto; margin-top: 4px; border-radius: 50%; background: var(--warning); }
 
 .processing-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin: 28px 0 13px; }
 .processing-section-head h2 { color: var(--text); font-size: 15px; line-height: 20px; font-weight: 500; }
@@ -660,7 +667,7 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .discord-simple-steps li::before { position: absolute; left: 0; top: 0; width: 18px; height: 18px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; color: var(--accent); background: var(--control-raised); content: counter(discord-list); font-family: var(--mono); font-size: 10px; }
 .discord-simple-steps strong { color: var(--text); font-weight: 500; }
 .discord-monitor-control { margin-bottom: 16px; }
-.discord-monitor-control > .discord-guide-action { margin-top: 0; }
+.discord-monitor-control > .discord-guide-action { margin-top: 12px; }
 .discord-monitor-control > small { display: block; margin-top: 8px; color: var(--secondary); font-size: 11px; line-height: 16px; }
 .discord-os-details { padding: 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--control-raised); }
 .discord-os-details summary { margin-bottom: 8px; color: var(--secondary); font-size: 12px; line-height: 17px; cursor: pointer; }
@@ -1018,7 +1025,7 @@ h1 { font-size: clamp(25px, 2.3vw, 31px); font-weight: 600; letter-spacing: -0.0
 .auto-level-button:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), 0.3); background: var(--accent-soft); }
 .auto-level-button:disabled { opacity: 0.42; cursor: not-allowed; }
 .studio-output-routing { display: grid; gap: 8px; padding: 10px; margin: 11px 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--control-bg); }
-.studio-output-routing.is-cable-selected { border-color: rgba(var(--positive-rgb), 0.3); }
+.studio-output-routing.is-driver-selected { border-color: rgba(var(--positive-rgb), 0.3); }
 .studio-output-routing-heading { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .studio-output-routing-icon { width: 25px; height: 25px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--accent); background: var(--accent-surface); }
 .studio-output-routing-heading > div { min-width: 0; display: grid; gap: 2px; }
@@ -1027,9 +1034,9 @@ h1 { font-size: clamp(25px, 2.3vw, 31px); font-weight: 600; letter-spacing: -0.0
 .studio-output-select { height: 34px; }
 .studio-output-select .dropdown-trigger { padding: 0 9px; font-size: 10px; }
 .studio-output-select .dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-cable-tip { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; line-height: 13px; }
-.studio-cable-tip button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 9px; cursor: pointer; }
-.studio-cable-tip button:hover { color: var(--accent-light); }
+.studio-driver-tip { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; line-height: 13px; }
+.studio-driver-tip button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 9px; cursor: pointer; }
+.studio-driver-tip button:hover { color: var(--accent-light); }
 .discord-route-select-link { flex: 0 0 auto; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 10px; cursor: pointer; }
 .discord-route-select-link:hover { text-decoration: underline; }
 

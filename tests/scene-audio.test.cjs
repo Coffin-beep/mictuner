@@ -29,18 +29,46 @@ test('tank ambience is a bounded stereo engine loop', async () => {
   assert.notDeepEqual(samples.left, samples.right)
 })
 
-test('trench ambience contains distant stereo bursts without clipping', async () => {
+test('tank ambience is deterministic for a seeded noise source', async () => {
+  const { createSceneSamples } = await sceneAudio
+  const first = createSceneSamples(8_000, 'tank', seededRandom(314))
+  const second = createSceneSamples(8_000, 'tank', seededRandom(314))
+
+  assert.deepEqual(first.left, second.left)
+  assert.deepEqual(first.right, second.right)
+})
+
+test('trench ambience provides a bounded stereo wind bed for bundled events', async () => {
   const { createSceneSamples } = await sceneAudio
   const samples = createSceneSamples(8_000, 'trench', seededRandom(20))
 
   assert.equal(samples.durationSeconds, 12)
   assert.equal(samples.left.length, 96_000)
   assert.equal(samples.right.length, 96_000)
-  assert.ok(peakOf(samples.left) > 0.25)
-  assert.ok(peakOf(samples.right) > 0.25)
-  assert.ok(peakOf(samples.left) <= 0.85)
-  assert.ok(peakOf(samples.right) <= 0.85)
+  assert.ok(peakOf(samples.left) > 0.02)
+  assert.ok(peakOf(samples.left) < 0.1)
+  assert.ok(peakOf(samples.right) < 0.1)
   assert.notDeepEqual(samples.left, samples.right)
+})
+
+test('mixes decoded audio clips at the requested offset with stereo panning', async () => {
+  const { mixSceneClip } = await sceneAudio
+  const destination = { left: new Float32Array(32), right: new Float32Array(32) }
+
+  mixSceneClip(destination, {
+    left: new Float32Array([1, 0.5, 0]),
+    right: new Float32Array([1, 0.5, 0]),
+    sampleRate: 8_000,
+  }, {
+    targetSampleRate: 8_000,
+    startSeconds: 0.001,
+    gain: 0.5,
+    pan: 1,
+  })
+
+  assert.equal(destination.left[8], 0)
+  assert.equal(destination.right[8], 0.5)
+  assert.equal(destination.right[9], 0.25)
 })
 
 test('scene ambience rejects invalid sample rates and scene names', async () => {

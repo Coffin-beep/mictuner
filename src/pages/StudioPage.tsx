@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import type { AudioInputDevice, AudioMeterSnapshot, AudioOutputDevice, ProcessingSettings } from '../audio/types'
 import { DEFAULT_SETTINGS } from '../audio/types'
-import { findWindowsVirtualCable, isVirtualCablePlaybackDevice } from '../audio/device-routing.mjs'
+import { findWindowsMicTuneEndpoints, isMicTuneVirtualOutputDevice } from '../audio/device-routing.mjs'
 import { formatDb, LevelMeter, RangeControl, Toggle, WaveformCanvas } from '../components/Controls'
 import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import type { Profile } from '../profiles'
@@ -41,8 +41,10 @@ interface StudioPageProps {
   outputDevices: AudioOutputDevice[]
   selectedDeviceId: string
   selectedOutputDeviceId: string
+  selectedMonitorDeviceId: string
   onSelectDevice: (id: string) => void
   onSelectOutputDevice: (id: string) => void
+  onSelectMonitorDevice: (id: string) => void
   onAutoLevel: () => void
   connected: boolean
   connecting: boolean
@@ -79,8 +81,10 @@ export default function StudioPage({
   outputDevices,
   selectedDeviceId,
   selectedOutputDeviceId,
+  selectedMonitorDeviceId,
   onSelectDevice,
   onSelectOutputDevice,
+  onSelectMonitorDevice,
   onAutoLevel,
   connected,
   connecting,
@@ -102,20 +106,38 @@ export default function StudioPage({
   const [showMonitoringHint, setShowMonitoringHint] = useState(false)
   const levelText = connected ? formatDb(snapshot.inputDb) : '−∞ dB'
   const outputLevelText = connected ? formatDb(snapshot.outputDb).replace(' dB', ' dBFS') : '−∞ dBFS'
-  const cableOutput = findWindowsVirtualCable(devices, outputDevices).micTuneOutput
+  const windowsMicTuneEndpoints = findWindowsMicTuneEndpoints(devices, outputDevices)
   const selectedOutputLabel = outputDevices.find((device) => device.deviceId === selectedOutputDeviceId)?.label ?? ''
-  const isCableOutputSelected = isVirtualCablePlaybackDevice(selectedOutputLabel)
+  const isMicTuneOutputSelected = Boolean(
+    windowsMicTuneEndpoints.targetAppInput
+    && windowsMicTuneEndpoints.micTuneOutput?.deviceId === selectedOutputDeviceId,
+  )
   const isWindows = window.mictuner?.platform === 'win32'
   const outputOptions: DropdownOption[] = [
-    { value: '', label: 'Системный выход', description: 'Обычные наушники или динамики' },
+    { value: '', label: 'Системный выход', description: 'Системное устройство вывода' },
     ...outputDevices.map((device) => ({
       value: device.deviceId,
       label: device.label,
-      description: isVirtualCablePlaybackDevice(device.label)
-        ? 'VB-CABLE: обработанный голос можно выбрать в другом приложении'
-        : 'Куда MicTune отправляет обработанный голос',
+      description: isMicTuneVirtualOutputDevice(device.label)
+        ? 'Виртуальный выход MicTune для целевого приложения'
+        : 'Куда MicTune отправляет обработанный сигнал',
     })),
   ]
+  const monitorOptions: DropdownOption[] = [
+    { value: '', label: 'Системный выход', description: 'Наушники, выбранные в системе' },
+    ...outputDevices
+      .filter((device) => !isMicTuneVirtualOutputDevice(device.label) || device.deviceId === selectedMonitorDeviceId)
+      .map((device) => {
+        const isAppRoute = isMicTuneVirtualOutputDevice(device.label)
+        return {
+          value: device.deviceId,
+          label: device.label,
+          description: isAppRoute ? 'Маршрут MicTune для приложения, не для мониторинга' : 'Отдельное устройство для наушников',
+          disabled: isAppRoute,
+        }
+      }),
+  ]
+  const monitorSharesOutputRoute = selectedMonitorDeviceId === selectedOutputDeviceId
   const eqValues = useMemo(() => [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir], [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir])
   const eqPath = useMemo(() => {
     const values = [0, settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir, 0]
@@ -216,10 +238,10 @@ export default function StudioPage({
             <LevelMeter db={snapshot.peakDb} active={connected} />
           </div>
           <div className="output-level-readout"><span>{processingBypassed ? 'Без эффектов' : 'После эффектов'}</span><strong>{outputLevelText}</strong></div>
-          <div className={`studio-output-routing ${isCableOutputSelected ? 'is-cable-selected' : ''}`}>
+          <div className={`studio-output-routing ${isMicTuneOutputSelected ? 'is-driver-selected' : ''}`}>
             <div className="studio-output-routing-heading">
               <span className="studio-output-routing-icon"><Volume2 size={14} /></span>
-              <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'}</small></div>
+              <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'} · {monitoring ? 'вывод включён' : 'вывод выключен'}</small></div>
             </div>
             <Dropdown
               className="studio-output-select"
@@ -228,10 +250,18 @@ export default function StudioPage({
               onChange={onSelectOutputDevice}
               options={outputOptions}
             />
-            {isWindows && cableOutput && (
-              <div className="studio-cable-tip">
-                <span>{isCableOutputSelected ? 'В приложении: выберите CABLE Output' : 'Для отдельного виртуального выхода установите VB-CABLE.'}</span>
-                {!isCableOutputSelected && <button type="button" onClick={() => onSelectOutputDevice(cableOutput.deviceId)}>Выбрать кабель<ArrowRight size={12} /></button>}
+            {isWindows && (
+              <div className="studio-driver-tip">
+                {windowsMicTuneEndpoints.micTuneOutput && windowsMicTuneEndpoints.targetAppInput ? (
+                  <span>{isMicTuneOutputSelected
+                    ? `В целевом приложении выберите ${windowsMicTuneEndpoints.targetAppInput.label}.`
+                    : 'MicTune Virtual Audio готов — выберите его как выход.'}</span>
+                ) : (
+                  <span>Выделенный виртуальный выход MicTune появится после установки подписанного драйвера MicTune.</span>
+                )}
+                {!isMicTuneOutputSelected && windowsMicTuneEndpoints.micTuneOutput && (
+                  <button type="button" onClick={() => onSelectOutputDevice(windowsMicTuneEndpoints.micTuneOutput!.deviceId)}>Выбрать MicTune<ArrowRight size={12} /></button>
+                )}
               </div>
             )}
           </div>
@@ -247,11 +277,36 @@ export default function StudioPage({
           <div className="monitor-control">
             <div className="monitor-copy">
               <span className="monitor-icon"><Headphones size={15} /></span>
-              <div><strong>Прослушивание</strong><span>{monitoring ? processingBypassed ? 'Сигнал без эффектов' : 'Обработанный сигнал' : 'Только измерение'}</span></div>
+              <div>
+                <strong>Вывод и прослушивание</strong>
+                <span>{monitoring
+                  ? monitorSharesOutputRoute
+                    ? 'Сигнал идёт по выбранному маршруту'
+                    : processingBypassed ? 'Без эффектов · маршрут и наушники' : 'Обработанный сигнал · маршрут и наушники'
+                  : 'Выключено · сигнал не отправляется'}</span>
+              </div>
             </div>
-            <Toggle checked={monitoring} onChange={onMonitoringChange} label="Включить мониторинг" disabled={!connected} />
+            <Toggle
+              checked={monitoring}
+              onChange={onMonitoringChange}
+              label="Включить вывод и мониторинг"
+              disabled={!connected}
+            />
           </div>
-          {monitoring && <div className="monitor-warning"><span />Наушники помогут избежать обратной связи</div>}
+          <div className="monitor-device-control">
+            <label htmlFor="studio-monitor-device">Наушники / выход мониторинга</label>
+            <Dropdown
+              id="studio-monitor-device"
+              className="studio-monitor-select"
+              value={selectedMonitorDeviceId}
+              ariaLabel="Выбрать устройство для мониторинга в наушниках"
+              onChange={onSelectMonitorDevice}
+              options={monitorOptions}
+            />
+            <small>Этот выбор не меняет выходной маршрут для целевого приложения.</small>
+          </div>
+          {monitorSharesOutputRoute && <div className="monitor-routing-note">Маршрут и наушники совпадают — второй аудиосигнал не создаётся. Для отдельного управления выберите другое устройство.</div>}
+          {monitoring && <div className="monitor-warning"><span />Для предотвращения обратной связи используйте наушники, а не динамики.</div>}
         </section>
       </div>
 

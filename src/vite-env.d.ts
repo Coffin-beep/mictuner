@@ -12,9 +12,8 @@ declare global {
       refreshAppStatus: () => Promise<AppStatusSnapshot>
       openReleases: () => Promise<void>
       installUpdate: () => Promise<void>
-    openWindowsSoundSettings: () => Promise<void>
-    openWindowsVirtualCableWebsite: () => Promise<void>
-    openBlackHoleWebsite: () => Promise<void>
+      openWindowsSoundSettings: () => Promise<void>
+      openBlackHoleWebsite: () => Promise<void>
       setupDiscordAudio: () => Promise<{ sinkName: string; created: boolean }>
       onAppStatus: (callback: (status: AppStatusSnapshot) => void) => () => void
     }

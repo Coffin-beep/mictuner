@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
   <title id="title">Какие устройства выбрать в MicTune и Discord</title>
-  <desc id="desc">Таблица соответствия виртуальных аудиоустройств для Windows, macOS и Linux.</desc>
+  <desc id="desc">Схема соответствия аудиоустройств для поддерживаемых маршрутов в Windows, macOS и Linux. Пара MicTune Virtual Output и MicTune Virtual Microphone показана как будущий маршрут; драйвер не входит в версию 1.7.0.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#20251d" />
@@ -21,13 +21,13 @@
     <path d="M42 164v16h352v-16" fill="#2d3626" />
     <circle cx="68" cy="156" r="12" fill="#465534" />
     <text x="68" y="160" text-anchor="middle" fill="#dce8c0" font-size="12" font-weight="700">W</text>
-    <text x="91" y="161" fill="#f0f1e9" font-size="17" font-weight="700">Windows · VB-CABLE</text>
+    <text x="91" y="161" fill="#f0f1e9" font-size="17" font-weight="700">Windows · будущий маршрут</text>
     <text x="66" y="213" fill="#a9ad9f" font-size="12" font-weight="700" letter-spacing="1">ВЫХОД MICTUNE</text>
     <rect x="66" y="225" width="302" height="38" rx="9" fill="#1b2018" stroke="#3f4d31" />
-    <text x="82" y="249" fill="#dce8c0" font-size="14" font-weight="600">CABLE Input</text>
+    <text x="82" y="249" fill="#dce8c0" font-size="14" font-weight="600">MicTune Virtual Output</text>
     <path d="M217 268v24" stroke="#a9bd78" stroke-width="2" marker-end="url(#arrow)" />
     <text x="66" y="311" fill="#a9ad9f" font-size="12" font-weight="700" letter-spacing="1">МИКРОФОН DISCORD</text>
-    <text x="82" y="336" fill="#dce8c0" font-size="14" font-weight="600">CABLE Output</text>
+    <text x="82" y="336" fill="#dce8c0" font-size="14" font-weight="600">MicTune Virtual Microphone</text>
 
     <rect x="424" y="132" width="352" height="218" rx="16" fill="#242a20" stroke="#394331" />
     <rect x="424" y="132" width="352" height="48" rx="16" fill="#2d3626" />
@@ -59,5 +59,5 @@
   <rect x="42" y="372" width="1116" height="38" rx="11" fill="#342f20" stroke="#6b5c36" />
   <circle cx="65" cy="391" r="8" fill="#796a3d" />
   <text x="65" y="395" text-anchor="middle" fill="#f4df9a" font-family="Inter, Arial, sans-serif" font-size="12" font-weight="700">!</text>
-  <text x="84" y="396" fill="#e1d6b5" font-family="Inter, Arial, sans-serif" font-size="13">Виртуальное аудиоустройство устанавливается отдельно. MicTune не устанавливает системные драйверы.</text>
+  <text x="84" y="396" fill="#e1d6b5" font-family="Inter, Arial, sans-serif" font-size="13">Windows-драйвер MicTune ещё не входит в 1.7.0; установка будущей подписанной версии — только с явным согласием и правами администратора.</text>
 </svg>

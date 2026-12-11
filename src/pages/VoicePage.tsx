@@ -92,7 +92,7 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'tank', mix: 84, sceneLevel: 55 },
   },
   {
-    id: 'trench', title: 'Окоп', description: 'Искажённая полевая рация с удалёнными выстрелами на фоне', detail: 'FIELD RADIO', icon: Radio,
+    id: 'trench', title: 'Окоп', description: 'Полевая рация со звуковыми эффектами выстрелов и глухих взрывов вдали', detail: 'FIELD RADIO', icon: Radio,
     settings: { mode: 'trench', mix: 86, radioToneHz: 2_200, sceneLevel: 44 },
   },
 ]
@@ -210,7 +210,7 @@ export default function VoicePage({
           <div className="voice-hero-actions">
             {connected ? (
               <button type="button" className={`button ${monitoring ? 'button-primary' : 'button-secondary'} voice-monitor-button`} onClick={() => onMonitoringChange(!monitoring)}>
-                <Headphones size={15} />{monitoring ? 'Выключить мониторинг' : 'Прослушать голос'}
+                <Headphones size={15} />{monitoring ? 'Выключить вывод' : 'Вывести и прослушать'}
               </button>
             ) : (
               <button type="button" className="button button-primary voice-monitor-button" onClick={onOpenStudio}>
@@ -387,7 +387,15 @@ export default function VoicePage({
         </div>
       </section>
 
-      <div className="voice-page-footnote"><span><Waves size={14} /></span>{settings.mode === 'trench' && settings.sceneLevel > 0 ? 'При выборе виртуального выхода и включённом выводе MicTune рация и выстрелы идут в общий сигнал — их получит приложение, выбравшее виртуальный микрофон.' : settings.mode === 'tank' && settings.sceneLevel > 0 ? 'При выборе виртуального выхода и включённом выводе MicTune гул двигателя смешивается с голосом для выбранного приложения.' : 'Голос обрабатывается локально. Для передачи в другие приложения выберите виртуальный выход MicTune и включите вывод.'} Для Windows нужен VB-CABLE (устанавливается один раз).</div>
+      <div className="voice-page-footnote">
+        <span><Waves size={14} /></span>
+        {settings.mode === 'trench' && settings.sceneLevel > 0
+          ? 'При выборе виртуального выхода и включённом «Выводе и прослушивании» голос, эффект рации и звуки сцены «Окоп» идут одним общим сигналом в целевое приложение и на наушники.'
+          : settings.mode === 'tank' && settings.sceneLevel > 0
+            ? 'При выборе виртуального выхода и включённом «Выводе и прослушивании» голос и гул двигателя идут одним общим сигналом в целевое приложение и на наушники.'
+            : 'Голос обрабатывается локально. Включите «Вывод и прослушивание», чтобы направить общий сигнал по выбранному маршруту и на отдельные наушники.'}
+        {' '}{window.mictuner?.platform === 'win32' && 'Виртуальный микрофон MicTune для Windows появится после выпуска собственного подписанного драйвера.'}
+      </div>
 
       {saveDialogOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSaveDialogOpen(false) }}>
