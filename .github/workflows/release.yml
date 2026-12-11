@@ -56,6 +56,9 @@ jobs:
       - name: Build desktop installer
         if: matrix.platform != 'macos'
         run: npm run package -- --publish never
+      - name: Verify Windows update metadata matches packaged installer
+        if: matrix.platform == 'windows'
+        run: node scripts/verify-update-metadata.cjs release
       - name: Build universal macOS installer
         if: matrix.platform == 'macos'
         run: npm run package -- --publish never --universal

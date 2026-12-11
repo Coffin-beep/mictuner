@@ -9,7 +9,7 @@ export default function TitleBar() {
         <span className="brand-mark"><AudioLines size={17} strokeWidth={1.8} /></span>
         <span className="brand-word">MicTune</span>
       </div>
-      <div className="titlebar-center">Студия микрофона <span>·</span> {window.mictuner?.version ?? '1.7.0'}</div>
+      <div className="titlebar-center">Студия микрофона <span>·</span> {window.mictuner?.version ?? '1.7.1'}</div>
       <div className="window-controls">
         <button className="window-control" onClick={() => action('minimize')} aria-label="Свернуть MicTune в системный трей" title="Свернуть в трей"><Minus size={14} /></button>
         <button className="window-control" onClick={() => action('maximize')} aria-label="Развернуть окно"><Square size={12} /></button>
