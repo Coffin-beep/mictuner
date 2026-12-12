@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
   <title id="title">Как подключить обработанный голос MicTune к Discord</title>
-  <desc id="desc">MicTune обрабатывает голос и направляет общий сигнал по выбранному системному аудиомаршруту в Discord и одновременно на отдельный мониторный выход в наушниках. Собственный драйвер Windows MicTune отложен и не входит в версию 1.8.0. В Linux доступен временный маршрут PulseAudio или PipeWire-Pulse; в macOS нужен Loopback-вход.</desc>
+  <desc id="desc">MicTune обрабатывает голос и направляет общий сигнал по выбранному системному аудиомаршруту в Discord и одновременно на отдельный мониторный выход в наушниках. Собственный драйвер Windows MicTune отложен и не входит в версию 1.8.1. В Linux доступен временный маршрут PulseAudio или PipeWire-Pulse; в macOS нужен Loopback-вход.</desc>
   <rect width="1200" height="440" fill="#171a15"/>
 
   <text x="56" y="42" fill="#a8ad9d" font-family="Inter,Arial,sans-serif" font-size="13">MicTune / Discord</text>

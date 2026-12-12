@@ -13,11 +13,19 @@ export interface TrenchEvent {
   variant: number
   gain: number
   pan: number
+  playbackRate: number
+}
+
+export interface ShellWhistleSamples {
+  samples: Float32Array
+  durationSeconds: number
 }
 
 export const TRENCH_SCENE_DURATION_SECONDS: number
 
 export function createTrenchEventSchedule(random?: () => number): TrenchEvent[]
+
+export function createShellWhistleSamples(sampleRate: number, random?: () => number): ShellWhistleSamples
 
 export function createSceneSamples(
   sampleRate: number,

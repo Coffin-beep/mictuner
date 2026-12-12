@@ -12,7 +12,7 @@ The «Окоп» ambience uses locally bundled CC0 sound-effect samples. They ar
 | `trench-explosion-distant.ogg` | `Explosion3.mp3` from [Action Game/SHMUP SFX Pack](https://opengameart.org/content/action-gameshmup-sfx-pack), encoded as OGG Vorbis | RUOK, OpenGameArt | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `trench-explosion-low-variant.ogg` | `lowFrequency_explosion_001` from [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-The «Окоп» scene now uses a 40-second stereo ambience loop. Its four explosion events are layered from changing impact and low-frequency samples, distance-filtered, panned, and given soft delayed reflections; event timing and stereo positions vary each time the audio engine connects. Gunfire and single shots fill the gaps. The low-frequency samples are used only as filtered rumble layers under the blasts.
+The «Окоп» scene uses a 40-second stereo wind bed plus a live event scheduler. Every cycle reshuffles five explosion events so each pass includes a close blast, a distant filtered blast, a heavier impact, and a shell whistle followed by an explosion. Levels, timing, stereo position, and playback speed vary; impact and low-frequency samples are layered with delayed reflections. Gunfire and single shots fill the gaps. The whistle is synthesized locally, and the low-frequency recordings are used only as filtered rumble layers. The scene-level control scales the effects independently from the wind bed, while a master limiter protects the combined voice-and-effects output from clipping.
 
 Mirrored asset files and CC0 license records:
 

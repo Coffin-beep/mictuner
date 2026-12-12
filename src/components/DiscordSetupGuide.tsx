@@ -151,7 +151,7 @@ export default function DiscordSetupGuide({
         <div className="discord-guide-copy">
           <span className="discord-guide-eyebrow"><AudioLines size={15} /> Виртуальный аудиовыход</span>
           <h2 id="discord-guide-title">Обработанный голос в приложениях</h2>
-          <p>Направьте обработанный голос MicTune в Discord, OBS, игру, видеозвонок или другое приложение. В Windows системный виртуальный драйвер MicTune пока отложен и не поставляется в версии 1.8.0; на Linux маршрут можно создать через PulseAudio/PipeWire-Pulse.</p>
+          <p>Направьте обработанный голос MicTune в Discord, OBS, игру, видеозвонок или другое приложение. В Windows системный виртуальный драйвер MicTune пока отложен и не поставляется в версии 1.8.1; на Linux маршрут можно создать через PulseAudio/PipeWire-Pulse.</p>
         </div>
         <span className={`discord-route-badge is-${badge.kind}`}>
           {badge.kind === 'ready' ? <Check size={14} /> : badge.kind === 'attention' ? <AlertCircle size={14} /> : <CircleHelp size={14} />}
@@ -317,7 +317,7 @@ export default function DiscordSetupGuide({
           ) : isWindows ? (
             <div className="discord-route-status is-warning-status">
               <AlertCircle size={14} />
-              <span><strong>Виртуальный микрофон MicTune пока не доступен в этой версии</strong><small>Собственный подписанный драйвер для Windows ещё не включён в установщик 1.8.0. Не устанавливайте VB-CABLE, Stereo Mix или другой сторонний драйвер; для выпуска драйвера MicTune понадобятся подпись, явное согласие и права администратора.</small></span>
+              <span><strong>Виртуальный микрофон MicTune пока не доступен в этой версии</strong><small>Собственный подписанный драйвер для Windows ещё не включён в установщик 1.8.1. Не устанавливайте VB-CABLE, Stereo Mix или другой сторонний драйвер; для выпуска драйвера MicTune понадобятся подпись, явное согласие и права администратора.</small></span>
             </div>
           ) : isLinux ? (
             <ol className="discord-simple-steps">
@@ -367,7 +367,7 @@ export default function DiscordSetupGuide({
         <div className="discord-troubleshooting-body">
           <div><strong>В приложении не видно виртуального устройства</strong><span>Нажмите «Обновить устройства» в MicTune. Если вход не появился, перезапустите целевое приложение.</span></div>
           <div><strong>Индикатор MicTune не двигается</strong><span>Проверьте выбранный микрофон, разрешение операционной системы на доступ к нему и состояние подключения в MicTune.</span></div>
-          <div><strong>Приложение не получает обработанный сигнал</strong><span>Проверьте подключение микрофона, выбранный выходной маршрут и правильный вход: собственного MicTune Virtual Microphone пока нет в версии 1.8.0; в Linux выберите monitor-вход MicTune-Discord.</span></div>
+          <div><strong>Приложение не получает обработанный сигнал</strong><span>Проверьте подключение микрофона, выбранный выходной маршрут и правильный вход: собственного MicTune Virtual Microphone пока нет в версии 1.8.1; в Linux выберите monitor-вход MicTune-Discord.</span></div>
           <div><strong>Возникает эхо или повторный захват звука</strong><span>Используйте наушники. Не направляйте звук приложения в тот же микшер или виртуальный вход, который выбран как микрофон.</span></div>
         </div>
       </details>
