@@ -1,6 +1,6 @@
 {
   "name": "mictuner",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "private": true,
   "description": "Desktop microphone tuning studio built with Electron and Web Audio",
   "repository": {

@@ -25,6 +25,7 @@ import StudioPage from './pages/StudioPage'
 import VoicePage from './pages/VoicePage'
 import { BUILT_IN_PROFILES, readSavedProfiles, type Profile } from './profiles'
 import { readAppTheme, type AppTheme } from './theme'
+import { areHotkeysEqual, DEFAULT_HOTKEYS, HOTKEY_ACTIONS, LEGACY_REDO_HOTKEY, matchesHotkey, readHotkeyMap, type HotkeyMap } from './hotkeys.mjs'
 import type { AppStatusSnapshot } from './update/types'
 
 type AppView = 'studio' | 'voices' | 'profiles' | 'settings'
@@ -37,7 +38,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.8.2',
+      currentVersion: window.mictuner?.version ?? '1.8.3',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -146,6 +147,7 @@ export default function App() {
   const [voicePresets, setVoicePresets] = useState<SavedVoicePreset[]>(readSavedVoicePresets)
   const [selectedProfileId, setSelectedProfileId] = useState(readSelectedProfile)
   const [theme, setTheme] = useState<AppTheme>(readAppTheme)
+  const [hotkeys, setHotkeys] = useState<HotkeyMap>(readHotkeyMap)
   const [devices, setDevices] = useState<AudioInputDevice[]>([])
   const [outputDevices, setOutputDevices] = useState<AudioOutputDevice[]>([])
   const [selectedDeviceId, setSelectedDeviceId] = useState('')
@@ -282,6 +284,10 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    try { localStorage.setItem('mictuner.hotkeys', JSON.stringify(hotkeys)) } catch { /* Keyboard choices remain active for this session. */ }
+  }, [hotkeys])
+
+  useEffect(() => {
     if (!recording) return
     const timer = window.setInterval(() => {
       setRecordingSeconds(Math.floor((Date.now() - recordingStartedAt.current) / 1000))
@@ -409,25 +415,6 @@ export default function App() {
     const matchingProfile = allProfiles.find((profile) => areSettingsEqual(profile.settings, restored))
     setSelectedProfileId(matchingProfile?.id ?? 'custom')
   }, [allProfiles])
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat) return
-      const target = event.target
-      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'range') || (target instanceof HTMLElement && target.isContentEditable)) return
-      const key = event.key.toLowerCase()
-      if (key === 'z') {
-        event.preventDefault()
-        if (event.shiftKey) redo()
-        else undo()
-      } else if (key === 'y') {
-        event.preventDefault()
-        redo()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [redo, undo])
 
   const saveProfile = useCallback((name: string) => {
     const profile: Profile = {
@@ -710,6 +697,42 @@ export default function App() {
 
   const clearRecording = useCallback(() => setRecordingUrl(null), [])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('[data-hotkey-capture="true"]')) return
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && target.type !== 'range') || (target instanceof HTMLElement && target.isContentEditable)) return
+
+      const matchedAction = HOTKEY_ACTIONS.find(({ id }) => (
+        matchesHotkey(event, hotkeys[id])
+        || (id === 'redo-settings' && areHotkeysEqual(hotkeys[id], DEFAULT_HOTKEYS[id]) && matchesHotkey(event, LEGACY_REDO_HOTKEY))
+      ))
+      if (!matchedAction) return
+      if (target instanceof HTMLInputElement && target.type === 'range' && matchedAction.id !== 'undo-settings' && matchedAction.id !== 'redo-settings') return
+
+      event.preventDefault()
+      switch (matchedAction.id) {
+        case 'navigate-studio': setView('studio'); break
+        case 'navigate-voices': setView('voices'); break
+        case 'navigate-profiles': setView('profiles'); break
+        case 'navigate-settings': setView('settings'); break
+        case 'toggle-microphone': void toggleConnection(); break
+        case 'toggle-monitoring':
+          if (!connected) showToast('Сначала подключите микрофон', 'info')
+          else setMonitoringState(!monitoring)
+          break
+        case 'toggle-bypass': setProcessingBypassState(!processingBypassed); break
+        case 'toggle-recording': void toggleRecording(); break
+        case 'undo-settings': undo(); break
+        case 'redo-settings': redo(); break
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [connected, hotkeys, monitoring, processingBypassed, redo, setMonitoringState, setProcessingBypassState, showToast, toggleConnection, toggleRecording, undo])
+
   const content = view === 'studio' ? (
     <StudioPage
       settings={settings}
@@ -785,6 +808,8 @@ export default function App() {
       linuxDiscordRoute={linuxDiscordRoute}
       theme={theme}
       onThemeChange={setTheme}
+      hotkeys={hotkeys}
+      onHotkeysChange={setHotkeys}
       onSelectDevice={(id) => void selectDevice(id)}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
       onSelectMonitorDevice={(id) => void selectMonitorDevice(id)}

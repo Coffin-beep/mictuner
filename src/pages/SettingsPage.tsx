@@ -1,5 +1,7 @@
-import { AlertCircle, Check, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { AlertCircle, Check, ExternalLink, Headphones, Info, Keyboard, Palette, RefreshCw, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice, CaptureSettings } from '../audio/types'
+import { areHotkeysEqual, formatHotkey, HOTKEY_ACTIONS, normalizeHotkeyMap, shortcutFromKeyboardEvent, type HotkeyAction, type HotkeyMap } from '../hotkeys.mjs'
 import type { AppStatusSnapshot, RepositoryStatus, UpdateStatus } from '../update/types'
 import { RangeControl, Toggle } from '../components/Controls'
 import DiscordSetupGuide, { type LinuxDiscordRouteState } from '../components/DiscordSetupGuide'
@@ -22,6 +24,8 @@ interface SettingsPageProps {
   linuxDiscordRoute: LinuxDiscordRouteState
   theme: AppTheme
   onThemeChange: (theme: AppTheme) => void
+  hotkeys: HotkeyMap
+  onHotkeysChange: (hotkeys: HotkeyMap) => void
   onSelectDevice: (deviceId: string) => void
   onSelectOutputDevice: (deviceId: string) => void
   onSelectMonitorDevice: (deviceId: string) => void
@@ -121,7 +125,9 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, monitorVolume, onMonitorVolumeChange, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, monitorVolume, onMonitorVolumeChange, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, hotkeys, onHotkeysChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+  const [capturingHotkey, setCapturingHotkey] = useState<HotkeyAction | null>(null)
+  const [hotkeyFeedback, setHotkeyFeedback] = useState<{ action: HotkeyAction | null; message: string; kind: 'error' | 'success' | 'info' } | null>(null)
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -144,6 +150,63 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
   const repositoryTone = appStatus.repository.phase === 'error' ? 'is-error' : appStatus.repository.phase === 'available' ? 'is-good' : 'is-neutral'
   const updateCheckedAt = formatStatusDate(appStatus.update.checkedAt)
   const repositoryCheckedAt = formatStatusDate(appStatus.repository.checkedAt)
+
+  const beginHotkeyCapture = (action: HotkeyAction) => {
+    setCapturingHotkey(action)
+    setHotkeyFeedback({ action, message: 'Нажмите сочетание с Ctrl/Cmd или Alt. Escape — отмена, Backspace — очистить.', kind: 'info' })
+  }
+
+  const cancelHotkeyCapture = (action: HotkeyAction) => {
+    if (capturingHotkey !== action) return
+    setCapturingHotkey(null)
+    setHotkeyFeedback({ action, message: 'Назначение отменено.', kind: 'info' })
+  }
+
+  const handleHotkeyCapture = (event: ReactKeyboardEvent<HTMLButtonElement>, action: HotkeyAction) => {
+    if (capturingHotkey !== action) return
+    event.preventDefault()
+    event.stopPropagation()
+
+    if (event.key === 'Escape') {
+      cancelHotkeyCapture(action)
+      return
+    }
+
+    if ((event.code === 'Backspace' || event.code === 'Delete') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      onHotkeysChange({ ...hotkeys, [action]: null })
+      setCapturingHotkey(null)
+      setHotkeyFeedback({ action, message: 'Сочетание очищено.', kind: 'success' })
+      return
+    }
+
+    const shortcut = shortcutFromKeyboardEvent(event.nativeEvent)
+    if (!shortcut) {
+      setHotkeyFeedback({ action, message: 'Добавьте Ctrl/Cmd или Alt к выбранной клавише.', kind: 'error' })
+      return
+    }
+
+    const duplicate = HOTKEY_ACTIONS.find((candidate) => candidate.id !== action && areHotkeysEqual(hotkeys[candidate.id], shortcut))
+    if (duplicate) {
+      setHotkeyFeedback({ action, message: `Это сочетание уже назначено: «${duplicate.label}».`, kind: 'error' })
+      return
+    }
+
+    onHotkeysChange({ ...hotkeys, [action]: shortcut })
+    setCapturingHotkey(null)
+    setHotkeyFeedback({ action, message: `Назначено: ${formatHotkey(shortcut)}.`, kind: 'success' })
+  }
+
+  const clearHotkey = (action: HotkeyAction) => {
+    onHotkeysChange({ ...hotkeys, [action]: null })
+    if (capturingHotkey === action) setCapturingHotkey(null)
+    setHotkeyFeedback({ action, message: 'Сочетание очищено.', kind: 'success' })
+  }
+
+  const resetHotkeys = () => {
+    onHotkeysChange(normalizeHotkeyMap(null))
+    setCapturingHotkey(null)
+    setHotkeyFeedback({ action: null, message: 'Исходные сочетания клавиш восстановлены.', kind: 'success' })
+  }
 
   return (
     <div className="page-shell subpage">
@@ -257,6 +320,52 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           </div>
         </section>
 
+        <section className="panel settings-panel hotkey-settings-panel">
+          <div className="settings-section-head hotkey-section-head">
+            <span className="settings-section-icon"><Keyboard size={17} /></span>
+            <div><h2>Горячие клавиши</h2><p>Нажмите на назначение, затем — нужные клавиши</p></div>
+            <button type="button" className="hotkey-reset-button" onClick={resetHotkeys}><RotateCcw size={13} />Сбросить</button>
+          </div>
+          <div className="hotkey-list">
+            {HOTKEY_ACTIONS.map((action, index) => {
+              const isCapturing = capturingHotkey === action.id
+              const feedback = hotkeyFeedback?.action === action.id ? hotkeyFeedback : null
+              return (
+                <div className="hotkey-row" key={action.id} style={{ '--hotkey-delay': `${index * 28}ms` } as CSSProperties}>
+                  <div className="hotkey-row-copy">
+                    <strong>{action.label}</strong>
+                    <span>{action.description}</span>
+                    {feedback && <small className={`hotkey-feedback is-${feedback.kind}`} role="status">{feedback.message}</small>}
+                  </div>
+                  <button
+                    type="button"
+                    className={`hotkey-binding ${isCapturing ? 'is-listening' : ''}`}
+                    onClick={() => beginHotkeyCapture(action.id)}
+                    onKeyDown={(event) => handleHotkeyCapture(event, action.id)}
+                    onBlur={() => cancelHotkeyCapture(action.id)}
+                    data-hotkey-capture={isCapturing ? 'true' : undefined}
+                    aria-pressed={isCapturing}
+                    aria-label={isCapturing ? `Нажмите сочетание для действия «${action.label}»` : `Назначить сочетание для действия «${action.label}»`}
+                    title={isCapturing ? 'Escape — отмена; Backspace — очистить' : 'Нажмите, чтобы изменить сочетание'}
+                  >
+                    {isCapturing ? 'Нажмите сочетание…' : formatHotkey(hotkeys[action.id])}
+                  </button>
+                  <button
+                    type="button"
+                    className="hotkey-clear-button"
+                    onClick={() => clearHotkey(action.id)}
+                    disabled={!hotkeys[action.id]}
+                    aria-label={`Очистить сочетание для действия «${action.label}»`}
+                    title="Очистить сочетание"
+                  ><X size={14} /></button>
+                </div>
+              )
+            })}
+          </div>
+          <p className="hotkey-help"><Keyboard size={14} /> Ctrl/Cmd работает как основная клавиша на Windows, Linux и macOS. Сочетания действуют при активном окне MicTune и не срабатывают во время ввода текста.</p>
+          {hotkeyFeedback?.action === null && <p className={`hotkey-global-feedback is-${hotkeyFeedback.kind}`} role="status">{hotkeyFeedback.message}</p>}
+        </section>
+
         <section className="panel settings-panel app-status-panel">
           <div className="settings-section-head">
             <span className="settings-section-icon"><RefreshCw size={17} /></span>
@@ -320,7 +429,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.2'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.3'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>

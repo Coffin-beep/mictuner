@@ -52,6 +52,7 @@ export interface VoiceSettings {
   robotDrive: number
   radioToneHz: number
   pitchSemitones: number
+  formantShiftSemitones: number
   toneHz: number
   echoDelayMs: number
   echoFeedback: number
@@ -111,6 +112,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   robotDrive: 28,
   radioToneHz: 2800,
   pitchSemitones: -5,
+  formantShiftSemitones: 0,
   toneHz: 3400,
   echoDelayMs: 280,
   echoFeedback: 28,
