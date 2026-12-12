@@ -72,8 +72,8 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'chipmunk', mix: 78, pitchSemitones: 5 },
   },
   {
-    id: 'anime', title: 'Аниме-голос', description: 'Повышенный голос с яркой серединой и лёгким воздушным верхом', detail: 'ANIME VOICE', icon: Sparkles,
-    settings: { mode: 'anime', mix: 84, pitchSemitones: 4, toneHz: 7_200 },
+    id: 'anime', title: 'Аниме-голос', description: 'Высокий женственный тембр в аниме-стиле с мягкой, звонкой подачей', detail: 'ANIME GIRL', icon: Sparkles,
+    settings: { mode: 'anime', mix: 92, pitchSemitones: 7, toneHz: 7_000 },
   },
   {
     id: 'alien', title: 'Инопланетянин', description: 'Сдвиг тона, модуляция и плотная сатурация', detail: 'ALIEN', icon: WandSparkles,
@@ -92,16 +92,16 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'echo', mix: 72, echoDelayMs: 280, echoFeedback: 28 },
   },
   {
-    id: 'barrel', title: 'Бочка', description: 'Глухой полый голос с резонансом и короткими отражениями', detail: 'BARREL VOICE', icon: Waves,
-    settings: { mode: 'barrel', mix: 82, toneHz: 2_400, robotDrive: 42 },
+    id: 'barrel', title: 'Бочка', description: 'Полый тембр с несколькими металлическими резонансами и коротким эхом', detail: 'BARREL VOICE', icon: Waves,
+    settings: { mode: 'barrel', mix: 88, toneHz: 2_500, robotDrive: 55 },
   },
   {
     id: 'tank', title: 'Танк', description: 'Глухой металлический интерком и приглушённый гул двигателя', detail: 'TANK COMMS', icon: Waves,
     settings: { mode: 'tank', mix: 84, sceneLevel: 55 },
   },
   {
-    id: 'trench', title: 'Окоп', description: 'Полевая рация со звуковыми эффектами выстрелов и глухих взрывов вдали', detail: 'FIELD RADIO', icon: Radio,
-    settings: { mode: 'trench', mix: 86, radioToneHz: 2_200, sceneLevel: 44 },
+    id: 'trench', title: 'Окоп', description: 'Полевая рация, близкие и далёкие взрывы, свист снарядов и нерегулярная стрельба', detail: 'FIELD RADIO', icon: Radio,
+    settings: { mode: 'trench', mix: 86, radioToneHz: 2_200, sceneLevel: 82 },
   },
 ]
 

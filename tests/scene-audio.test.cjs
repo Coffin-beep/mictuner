@@ -51,7 +51,7 @@ test('trench ambience provides a bounded stereo wind bed for bundled events', as
   assert.notDeepEqual(samples.left, samples.right)
 })
 
-test('trench battle events use a jittered, deterministic schedule across the long ambience loop', async () => {
+test('trench battle schedules reshuffle five varied explosions every 40-second loop', async () => {
   const { createTrenchEventSchedule, TRENCH_SCENE_DURATION_SECONDS } = await sceneAudio
   const events = createTrenchEventSchedule(seededRandom(887))
   const repeated = createTrenchEventSchedule(seededRandom(887))
@@ -59,15 +59,32 @@ test('trench battle events use a jittered, deterministic schedule across the lon
 
   assert.deepEqual(events, repeated)
   assert.equal(TRENCH_SCENE_DURATION_SECONDS, 40)
-  assert.equal(events.length, 8)
-  assert.equal(explosions.length, 4)
+  assert.equal(events.length, 10)
+  assert.equal(explosions.length, 5)
   assert.deepEqual(events.map((event) => event.startSeconds), [...events.map((event) => event.startSeconds)].sort((a, b) => a - b))
   assert.ok(events[0].startSeconds < 3)
-  assert.ok(events.at(-1).startSeconds < TRENCH_SCENE_DURATION_SECONDS - 7)
-  assert.ok(explosions.every((event) => event.variant >= 0 && event.variant <= 2))
-  assert.ok(events.every((event) => event.pan >= -0.72 && event.pan <= 0.72))
+  assert.ok(events.at(-1).startSeconds < TRENCH_SCENE_DURATION_SECONDS - 3.5)
+  assert.deepEqual([...new Set(explosions.map((event) => event.variant))].sort(), [0, 1, 2, 3])
+  assert.ok(events.every((event) => event.pan >= -0.78 && event.pan <= 0.78))
   assert.ok(events.every((event) => event.gain >= 0.82 && event.gain <= 1.14))
+  assert.ok(events.every((event) => event.playbackRate >= 0.91 && event.playbackRate <= 1.09))
   assert.notDeepEqual(events, createTrenchEventSchedule(seededRandom(889)))
+})
+
+test('shell whistle samples are a bounded, deterministic falling tone', async () => {
+  const { createShellWhistleSamples } = await sceneAudio
+  const whistle = createShellWhistleSamples(8_000, seededRandom(541))
+  const repeated = createShellWhistleSamples(8_000, seededRandom(541))
+  const different = createShellWhistleSamples(8_000, seededRandom(542))
+  const peak = peakOf(whistle.samples)
+
+  assert.equal(whistle.durationSeconds, 1.05)
+  assert.equal(whistle.samples.length, 8_400)
+  assert.deepEqual(whistle.samples, repeated.samples)
+  assert.notDeepEqual(whistle.samples, different.samples)
+  assert.equal(whistle.samples[0], 0)
+  assert.ok(Math.abs(whistle.samples.at(-1)) < 0.001)
+  assert.ok(peak > 0.04 && peak < 0.25)
 })
 
 test('trench event schedule rejects invalid random sources', async () => {

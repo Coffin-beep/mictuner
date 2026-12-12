@@ -306,7 +306,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.0'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.1'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>

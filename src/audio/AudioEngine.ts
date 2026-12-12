@@ -10,7 +10,14 @@ import {
   type ProcessingSettings,
   type VoiceSettings,
 } from './types'
-import { createSceneSamples, createTrenchEventSchedule, mixSceneClip, type SceneAmbience } from './scene-audio.mjs'
+import {
+  createSceneSamples,
+  createShellWhistleSamples,
+  createTrenchEventSchedule,
+  TRENCH_SCENE_DURATION_SECONDS,
+  type SceneAmbience,
+  type TrenchEvent,
+} from './scene-audio.mjs'
 import { hasSeparateMonitorOutput } from './monitor-routing.mjs'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
@@ -39,88 +46,90 @@ function readLevel(data: Float32Array) {
   return { rmsDb: toDb(rms), peakDb: toDb(peak) }
 }
 
+interface BufferedAudioClip {
+  buffer: AudioBuffer
+  peak: number
+}
+
+interface TrenchExplosionAudioProfile {
+  impact: BufferedAudioClip | null
+  rumble: BufferedAudioClip | null
+  impactPeak: number
+  impactLowpassHz: number
+  rumblePeak: number
+  rumbleLowpassHz: number
+  echoDelaySeconds: number
+  echoGain: number
+}
+
+interface TrenchAudioAssets {
+  gunfire: BufferedAudioClip | null
+  gunshot: BufferedAudioClip | null
+  whistle: BufferedAudioClip
+  explosions: TrenchExplosionAudioProfile[]
+}
+
+function getAudioBufferPeak(buffer: AudioBuffer) {
+  let peak = 0
+  for (let channelIndex = 0; channelIndex < buffer.numberOfChannels; channelIndex += 1) {
+    const channel = buffer.getChannelData(channelIndex)
+    for (let frame = 0; frame < channel.length; frame += 1) {
+      peak = Math.max(peak, Math.abs(channel[frame] ?? 0))
+    }
+  }
+  return peak
+}
+
+function audioClip(buffer: AudioBuffer): BufferedAudioClip {
+  return { buffer, peak: getAudioBufferPeak(buffer) }
+}
+
 async function decodeSceneAsset(context: AudioContext, url: string) {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`Не удалось загрузить аудиофайл сцены (${response.status}).`)
   return context.decodeAudioData(await response.arrayBuffer())
 }
 
-function clipFromBuffer(buffer: AudioBuffer) {
-  return {
-    left: buffer.getChannelData(0),
-    right: buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : undefined,
-    sampleRate: buffer.sampleRate,
+async function loadTrenchAudioAssets(context: AudioContext): Promise<TrenchAudioAssets | null> {
+  try {
+    const assets = await import('./trench-assets')
+    const decodedEntries = await Promise.all(assets.trenchEventUrls.map(async (url) => {
+      try {
+        return [url, audioClip(await decodeSceneAsset(context, url))] as const
+      } catch (error) {
+        console.warn('Не удалось загрузить один из звуков сцены «Окоп».', error)
+        return [url, null] as const
+      }
+    }))
+    const clipByUrl = new Map<string, BufferedAudioClip | null>(decodedEntries)
+    const clipFor = (url: string) => clipByUrl.get(url) ?? null
+    const whistleSamples = createShellWhistleSamples(context.sampleRate)
+    const whistleBuffer = context.createBuffer(1, whistleSamples.samples.length, context.sampleRate)
+    whistleBuffer.getChannelData(0).set(whistleSamples.samples)
+
+    return {
+      gunfire: clipFor(assets.trenchGunfireAssetUrl),
+      gunshot: clipFor(assets.trenchGunshotAssetUrl),
+      whistle: audioClip(whistleBuffer),
+      explosions: assets.trenchExplosionProfiles.map((profile) => ({
+        impact: clipFor(profile.impactUrl),
+        rumble: clipFor(profile.rumbleUrl),
+        impactPeak: profile.impactPeak,
+        impactLowpassHz: profile.impactLowpassHz,
+        rumblePeak: profile.rumblePeak,
+        rumbleLowpassHz: profile.rumbleLowpassHz,
+        echoDelaySeconds: profile.echoDelaySeconds,
+        echoGain: profile.echoGain,
+      })),
+    }
+  } catch (error) {
+    console.warn('Не удалось загрузить звуки сцены «Окоп»; останется только фоновое окружение.', error)
+    return null
   }
 }
 
 async function makeSceneBuffer(context: AudioContext, scene: SceneAmbience) {
   const samples = createSceneSamples(context.sampleRate, scene)
-
-  if (scene === 'trench') {
-    try {
-      const assets = await import('./trench-assets')
-      const decodedAssets = await Promise.all(assets.trenchEventUrls.map((url) => decodeSceneAsset(context, url)))
-      const clipByUrl = new Map(assets.trenchEventUrls.map((url, index) => {
-        const decoded = decodedAssets[index]
-        return decoded ? [url, clipFromBuffer(decoded)] as const : null
-      }).filter((entry): entry is readonly [string, ReturnType<typeof clipFromBuffer>] => entry !== null))
-      const clipFor = (url: string) => clipByUrl.get(url)
-
-      for (const event of createTrenchEventSchedule()) {
-        if (event.kind === 'gunfire' || event.kind === 'gunshot') {
-          const clip = clipFor(event.kind === 'gunfire' ? assets.trenchGunfireAssetUrl : assets.trenchGunshotAssetUrl)
-          if (!clip) continue
-          mixSceneClip(samples, clip, {
-            targetSampleRate: context.sampleRate,
-            startSeconds: event.startSeconds,
-            gain: (event.kind === 'gunfire' ? 0.13 : 0.15) * event.gain,
-            pan: event.pan,
-            lowpassHz: event.kind === 'gunfire' ? 3_200 : 2_450,
-          })
-          continue
-        }
-
-        const profile = assets.trenchExplosionProfiles[event.variant] ?? assets.trenchExplosionProfiles[0]
-        const impact = clipFor(profile.impactUrl)
-        const rumble = clipFor(profile.rumbleUrl)
-        if (impact) {
-          mixSceneClip(samples, impact, {
-            targetSampleRate: context.sampleRate,
-            startSeconds: event.startSeconds,
-            gain: profile.impactGain * event.gain,
-            pan: event.pan,
-            lowpassHz: profile.impactLowpassHz,
-          })
-          mixSceneClip(samples, impact, {
-            targetSampleRate: context.sampleRate,
-            startSeconds: event.startSeconds + profile.echoDelaySeconds,
-            gain: profile.impactGain * event.gain * profile.echoGain,
-            pan: -event.pan * 0.58,
-            lowpassHz: profile.impactLowpassHz * 0.62,
-          })
-        }
-        if (rumble) {
-          mixSceneClip(samples, rumble, {
-            targetSampleRate: context.sampleRate,
-            startSeconds: event.startSeconds + 0.07,
-            gain: profile.rumbleGain * event.gain,
-            pan: event.pan * 0.38,
-            lowpassHz: profile.rumbleLowpassHz,
-          })
-          mixSceneClip(samples, rumble, {
-            targetSampleRate: context.sampleRate,
-            startSeconds: event.startSeconds + profile.echoDelaySeconds + 0.08,
-            gain: profile.rumbleGain * event.gain * 0.24,
-            pan: -event.pan * 0.28,
-            lowpassHz: Math.min(320, profile.rumbleLowpassHz),
-          })
-        }
-      }
-    } catch (error) {
-      console.warn('Не удалось декодировать аудио сцены «Окоп»; оставлено только фоновое окружение.', error)
-    }
-  }
-
   const buffer = context.createBuffer(2, samples.left.length, context.sampleRate)
   buffer.getChannelData(0).set(samples.left)
   buffer.getChannelData(1).set(samples.right)
@@ -165,19 +174,27 @@ export class AudioEngine {
   private barrelLowPass: BiquadFilterNode | null = null
   private barrelBody: BiquadFilterNode | null = null
   private barrelResonance: BiquadFilterNode | null = null
+  private barrelUpperResonance: BiquadFilterNode | null = null
   private barrelReflectionDelay: DelayNode | null = null
   private barrelReflectionGain: GainNode | null = null
+  private barrelReflectionDelay2: DelayNode | null = null
+  private barrelReflectionGain2: GainNode | null = null
   private barrelWetGain: GainNode | null = null
   private tankSceneSource: AudioBufferSourceNode | null = null
   private tankSceneGain: GainNode | null = null
   private trenchSceneSource: AudioBufferSourceNode | null = null
   private trenchSceneFilter: BiquadFilterNode | null = null
   private trenchSceneGain: GainNode | null = null
+  private trenchEventGain: GainNode | null = null
+  private trenchAudioAssets: TrenchAudioAssets | null = null
+  private trenchCycleTimer: number | null = null
+  private trenchScheduledSources = new Map<AudioScheduledSourceNode, AudioNode[]>()
   private pitchShifter: AudioWorkletNode | null = null
   private pitchFallback: BiquadFilterNode | null = null
   private pitchWetGain: GainNode | null = null
   private animeHighPass: BiquadFilterNode | null = null
   private animeBody: BiquadFilterNode | null = null
+  private animeFormant: BiquadFilterNode | null = null
   private animePresence: BiquadFilterNode | null = null
   private animeAir: BiquadFilterNode | null = null
   private animeWetGain: GainNode | null = null
@@ -202,6 +219,7 @@ export class AudioEngine {
   private bypassPathGain: GainNode | null = null
   private bypassEnabled = false
   private outputGain: GainNode | null = null
+  private masterLimiter: DynamicsCompressorNode | null = null
   private outputRouteGain: GainNode | null = null
   private monitorGain: GainNode | null = null
   private monitorDestination: MediaStreamAudioDestinationNode | null = null
@@ -352,9 +370,10 @@ export class AudioEngine {
       }
     }
 
-    const [tankSceneBuffer, trenchSceneBuffer] = await Promise.all([
+    const [tankSceneBuffer, trenchSceneBuffer, trenchAudioAssets] = await Promise.all([
       makeSceneBuffer(context, 'tank'),
       makeSceneBuffer(context, 'trench'),
+      loadTrenchAudioAssets(context),
     ])
 
     const source = context.createMediaStreamSource(stream)
@@ -391,8 +410,11 @@ export class AudioEngine {
     const barrelLowPass = context.createBiquadFilter()
     const barrelBody = context.createBiquadFilter()
     const barrelResonance = context.createBiquadFilter()
+    const barrelUpperResonance = context.createBiquadFilter()
     const barrelReflectionDelay = context.createDelay(0.03)
     const barrelReflectionGain = context.createGain()
+    const barrelReflectionDelay2 = context.createDelay(0.04)
+    const barrelReflectionGain2 = context.createGain()
     const barrelWetGain = context.createGain()
     const tankSceneSource = context.createBufferSource()
     tankSceneSource.buffer = tankSceneBuffer
@@ -405,10 +427,12 @@ export class AudioEngine {
     trenchSceneFilter.type = 'lowpass'
     trenchSceneFilter.frequency.value = 6_500
     const trenchSceneGain = context.createGain()
+    const trenchEventGain = context.createGain()
     const pitchFallback = context.createBiquadFilter()
     const pitchWetGain = context.createGain()
     const animeHighPass = context.createBiquadFilter()
     const animeBody = context.createBiquadFilter()
+    const animeFormant = context.createBiquadFilter()
     const animePresence = context.createBiquadFilter()
     const animeAir = context.createBiquadFilter()
     const animeWetGain = context.createGain()
@@ -432,6 +456,7 @@ export class AudioEngine {
     const processedPathGain = context.createGain()
     const bypassPathGain = context.createGain()
     const outputGain = context.createGain()
+    const masterLimiter = context.createDynamicsCompressor()
     const outputRouteGain = context.createGain()
     const outputAnalyser = context.createAnalyser()
     const monitorGain = context.createGain()
@@ -455,6 +480,11 @@ export class AudioEngine {
     inputAnalyser.smoothingTimeConstant = 0.18
     outputAnalyser.fftSize = 1024
     outputAnalyser.smoothingTimeConstant = 0.45
+    masterLimiter.threshold.value = -2
+    masterLimiter.knee.value = 1.5
+    masterLimiter.ratio.value = 18
+    masterLimiter.attack.value = 0.003
+    masterLimiter.release.value = 0.12
 
     lowCut.type = 'highpass'
     lowEq.type = 'lowshelf'
@@ -501,41 +531,52 @@ export class AudioEngine {
     tankReflectionDelay.delayTime.value = 0.023
     tankReflectionGain.gain.value = 0
     barrelHighPass.type = 'highpass'
-    barrelHighPass.frequency.value = 120
+    barrelHighPass.frequency.value = 135
     barrelHighPass.Q.value = 0.72
     barrelLowPass.type = 'lowpass'
     barrelLowPass.frequency.value = 2_400
     barrelLowPass.Q.value = 0.82
     barrelBody.type = 'peaking'
-    barrelBody.frequency.value = 330
+    barrelBody.frequency.value = 300
     barrelBody.Q.value = 0.95
-    barrelBody.gain.value = 3
+    barrelBody.gain.value = 2.5
     barrelResonance.type = 'peaking'
-    barrelResonance.frequency.value = 760
-    barrelResonance.Q.value = 2.1
-    barrelResonance.gain.value = 4
+    barrelResonance.frequency.value = 690
+    barrelResonance.Q.value = 2
+    barrelResonance.gain.value = 5
+    barrelUpperResonance.type = 'peaking'
+    barrelUpperResonance.frequency.value = 1_380
+    barrelUpperResonance.Q.value = 1.55
+    barrelUpperResonance.gain.value = 2.8
     barrelReflectionDelay.delayTime.value = 0.011
     barrelReflectionGain.gain.value = 0
+    barrelReflectionDelay2.delayTime.value = 0.018
+    barrelReflectionGain2.gain.value = 0
     barrelWetGain.gain.value = 0
     tankSceneGain.gain.value = 0
     trenchSceneGain.gain.value = 0
+    trenchEventGain.gain.value = 0
     pitchFallback.type = 'lowshelf'
     pitchFallback.frequency.value = 180
     pitchFallback.gain.value = 4
     animeHighPass.type = 'highpass'
-    animeHighPass.frequency.value = 115
+    animeHighPass.frequency.value = 135
     animeHighPass.Q.value = 0.72
     animeBody.type = 'peaking'
-    animeBody.frequency.value = 360
+    animeBody.frequency.value = 430
     animeBody.Q.value = 0.82
-    animeBody.gain.value = -1.5
+    animeBody.gain.value = -2.6
+    animeFormant.type = 'peaking'
+    animeFormant.frequency.value = 1_850
+    animeFormant.Q.value = 0.9
+    animeFormant.gain.value = 2.5
     animePresence.type = 'peaking'
-    animePresence.frequency.value = 2_750
-    animePresence.Q.value = 0.88
-    animePresence.gain.value = 3.2
+    animePresence.frequency.value = 3_050
+    animePresence.Q.value = 0.82
+    animePresence.gain.value = 4.2
     animeAir.type = 'highshelf'
-    animeAir.frequency.value = 7_200
-    animeAir.gain.value = 2.4
+    animeAir.frequency.value = 7_000
+    animeAir.gain.value = 2.8
     animeWetGain.gain.value = 0
     telephoneHighPass.type = 'highpass'
     telephoneHighPass.frequency.value = 320
@@ -605,11 +646,15 @@ export class AudioEngine {
     barrelHighPass.connect(barrelLowPass)
     barrelLowPass.connect(barrelBody)
     barrelBody.connect(barrelResonance)
-    barrelResonance.connect(barrelWetGain)
+    barrelResonance.connect(barrelUpperResonance)
+    barrelUpperResonance.connect(barrelWetGain)
     barrelWetGain.connect(processedPathGain)
-    barrelResonance.connect(barrelReflectionDelay)
+    barrelUpperResonance.connect(barrelReflectionDelay)
     barrelReflectionDelay.connect(barrelReflectionGain)
     barrelReflectionGain.connect(processedPathGain)
+    barrelUpperResonance.connect(barrelReflectionDelay2)
+    barrelReflectionDelay2.connect(barrelReflectionGain2)
+    barrelReflectionGain2.connect(processedPathGain)
     const pitchSource: AudioNode = pitchShifter ?? pitchFallback
     compressor.connect(pitchSource)
     pitchSource.connect(pitchWetGain)
@@ -620,7 +665,8 @@ export class AudioEngine {
     pitchWetGain.connect(processedPathGain)
     pitchSource.connect(animeHighPass)
     animeHighPass.connect(animeBody)
-    animeBody.connect(animePresence)
+    animeBody.connect(animeFormant)
+    animeFormant.connect(animePresence)
     animePresence.connect(animeAir)
     animeAir.connect(animeWetGain)
     animeWetGain.connect(processedPathGain)
@@ -648,17 +694,19 @@ export class AudioEngine {
     trenchSceneSource.connect(trenchSceneFilter)
     trenchSceneFilter.connect(trenchSceneGain)
     trenchSceneGain.connect(processedPathGain)
+    trenchEventGain.connect(processedPathGain)
     inputGain.connect(bypassPathGain)
     processedPathGain.connect(outputGain)
     bypassPathGain.connect(outputGain)
-    outputGain.connect(outputAnalyser)
-    // Keep the target-app route opt-in; mirror the same mix through a separate
-    // media element so headphone selection never redirects the main AudioContext.
-    outputGain.connect(outputRouteGain)
+    outputGain.connect(masterLimiter)
+    masterLimiter.connect(outputAnalyser)
+    // Keep the target-app route opt-in; mirror the same limited mix through a
+    // separate media element so headphone selection does not redirect output.
+    masterLimiter.connect(outputRouteGain)
     outputRouteGain.connect(context.destination)
-    outputGain.connect(monitorGain)
+    masterLimiter.connect(monitorGain)
     monitorGain.connect(monitorDestination)
-    outputGain.connect(recordDestination)
+    masterLimiter.connect(recordDestination)
     robotOscillator.start()
     alienOscillator.start()
     tankVibrationOscillator.start()
@@ -702,19 +750,25 @@ export class AudioEngine {
     this.barrelLowPass = barrelLowPass
     this.barrelBody = barrelBody
     this.barrelResonance = barrelResonance
+    this.barrelUpperResonance = barrelUpperResonance
     this.barrelReflectionDelay = barrelReflectionDelay
     this.barrelReflectionGain = barrelReflectionGain
+    this.barrelReflectionDelay2 = barrelReflectionDelay2
+    this.barrelReflectionGain2 = barrelReflectionGain2
     this.barrelWetGain = barrelWetGain
     this.tankSceneSource = tankSceneSource
     this.tankSceneGain = tankSceneGain
     this.trenchSceneSource = trenchSceneSource
     this.trenchSceneFilter = trenchSceneFilter
     this.trenchSceneGain = trenchSceneGain
+    this.trenchEventGain = trenchEventGain
+    this.trenchAudioAssets = trenchAudioAssets
     this.pitchShifter = pitchShifter
     this.pitchFallback = pitchFallback
     this.pitchWetGain = pitchWetGain
     this.animeHighPass = animeHighPass
     this.animeBody = animeBody
+    this.animeFormant = animeFormant
     this.animePresence = animePresence
     this.animeAir = animeAir
     this.animeWetGain = animeWetGain
@@ -738,6 +792,7 @@ export class AudioEngine {
     this.processedPathGain = processedPathGain
     this.bypassPathGain = bypassPathGain
     this.outputGain = outputGain
+    this.masterLimiter = masterLimiter
     this.outputRouteGain = outputRouteGain
     this.monitorGain = monitorGain
     this.monitorDestination = monitorDestination
@@ -755,6 +810,7 @@ export class AudioEngine {
     this.applySettings(settings)
     this.applyVoiceSettings(voiceSettings)
     this.startMeterLoop()
+    this.scheduleTrenchCycle(context, context.currentTime + 0.2)
 
     return {
       deviceId: stream.getAudioTracks()[0]?.getSettings().deviceId ?? deviceId ?? '',
@@ -860,6 +916,7 @@ export class AudioEngine {
       window.clearInterval(this.tickId)
       this.tickId = null
     }
+    this.stopTrenchEvents()
 
     if (this.recorder?.state === 'recording') {
       this.recorder.ondataavailable = null
@@ -942,17 +999,23 @@ export class AudioEngine {
     this.barrelLowPass = null
     this.barrelBody = null
     this.barrelResonance = null
+    this.barrelUpperResonance = null
     this.barrelReflectionDelay = null
     this.barrelReflectionGain = null
+    this.barrelReflectionDelay2 = null
+    this.barrelReflectionGain2 = null
     this.barrelWetGain = null
     this.tankSceneGain = null
     this.trenchSceneFilter = null
     this.trenchSceneGain = null
+    this.trenchEventGain = null
+    this.trenchAudioAssets = null
     this.pitchShifter = null
     this.pitchFallback = null
     this.pitchWetGain = null
     this.animeHighPass = null
     this.animeBody = null
+    this.animeFormant = null
     this.animePresence = null
     this.animeAir = null
     this.animeWetGain = null
@@ -975,6 +1038,7 @@ export class AudioEngine {
     this.processedPathGain = null
     this.bypassPathGain = null
     this.outputGain = null
+    this.masterLimiter = null
     this.outputRouteGain = null
     this.monitorGain = null
     this.recordDestination = null
@@ -1025,6 +1089,7 @@ export class AudioEngine {
     const sceneLevel = Math.max(0, Math.min(1, settings.sceneLevel / 100))
     const tankSceneLevel = settings.mode === 'tank' ? sceneLevel * 0.52 : 0
     const trenchSceneLevel = settings.mode === 'trench' ? sceneLevel * 0.32 : 0
+    const trenchEventLevel = settings.mode === 'trench' ? sceneLevel : 0
     const maxToneHz = this.context.sampleRate * 0.45
     const toneHz = Math.max(1_600, Math.min(maxToneHz, settings.toneHz))
     const pitchSemitones = Math.max(-12, Math.min(12, settings.pitchSemitones))
@@ -1035,9 +1100,11 @@ export class AudioEngine {
     this.tankWetGain?.gain.setTargetAtTime(tankMix, now, 0.025)
     this.tankReflectionGain?.gain.setTargetAtTime(tankMix * 0.055, now, 0.04)
     this.barrelWetGain?.gain.setTargetAtTime(barrelMix, now, 0.025)
-    this.barrelReflectionGain?.gain.setTargetAtTime(barrelMix * 0.13, now, 0.04)
+    this.barrelReflectionGain?.gain.setTargetAtTime(barrelMix * 0.14, now, 0.04)
+    this.barrelReflectionGain2?.gain.setTargetAtTime(barrelMix * 0.075, now, 0.04)
     this.tankSceneGain?.gain.setTargetAtTime(tankSceneLevel, now, 0.12)
     this.trenchSceneGain?.gain.setTargetAtTime(trenchSceneLevel, now, 0.12)
+    this.trenchEventGain?.gain.setTargetAtTime(trenchEventLevel, now, 0.12)
     this.pitchWetGain?.gain.setTargetAtTime(pitchMix, now, 0.025)
     this.animeWetGain?.gain.setTargetAtTime(animeMix, now, 0.025)
     this.alienWetGain?.gain.setTargetAtTime(alienMix, now, 0.025)
@@ -1055,8 +1122,14 @@ export class AudioEngine {
     if (this.radioShaper) this.radioShaper.curve = makeSaturationCurve(settings.mode === 'trench' ? 62 : 36)
     const resonance = Math.max(0, Math.min(100, settings.robotDrive))
     this.barrelLowPass?.frequency.setTargetAtTime(Math.min(maxToneHz, Math.max(1_200, settings.toneHz)), now, 0.04)
-    this.barrelResonance?.Q.setTargetAtTime(1.1 + resonance / 55, now, 0.04)
-    this.barrelResonance?.gain.setTargetAtTime(1.5 + resonance * 0.07, now, 0.04)
+    this.barrelResonance?.Q.setTargetAtTime(1.35 + resonance / 65, now, 0.04)
+    this.barrelResonance?.gain.setTargetAtTime(2.5 + resonance * 0.075, now, 0.04)
+    this.barrelUpperResonance?.frequency.setTargetAtTime(Math.min(maxToneHz, 1_100 + resonance * 5), now, 0.04)
+    this.barrelUpperResonance?.gain.setTargetAtTime(1.8 + resonance * 0.035, now, 0.04)
+    this.barrelReflectionDelay2?.delayTime.setTargetAtTime(0.016 + resonance / 20_000, now, 0.04)
+    const feminineFormantRatio = 2 ** (Math.max(0, pitchSemitones) * 0.35 / 12)
+    this.animeFormant?.frequency.setTargetAtTime(Math.min(maxToneHz, 1_850 * feminineFormantRatio), now, 0.04)
+    this.animePresence?.frequency.setTargetAtTime(Math.min(maxToneHz, 3_050 * feminineFormantRatio), now, 0.04)
     this.animeAir?.frequency.setTargetAtTime(Math.min(maxToneHz, Math.max(4_500, settings.toneHz)), now, 0.04)
 
     this.radioHighPass?.frequency.setTargetAtTime(settings.mode === 'trench' ? 380 : 320, now, 0.04)
@@ -1073,6 +1146,172 @@ export class AudioEngine {
     this.pitchFallback?.gain.setTargetAtTime(Math.max(0, Math.min(9, Math.abs(pitchSemitones) * 0.55)), now, 0.04)
     if (this.pitchFallback) this.pitchFallback.type = pitchSemitones < 0 ? 'lowshelf' : 'highshelf'
     this.pitchShifter?.parameters.get('semitones')?.setTargetAtTime(pitchSemitones, now, 0.04)
+  }
+
+  private scheduleTrenchCycle(context: AudioContext, requestedStartTime: number) {
+    const assets = this.trenchAudioAssets
+    if (!assets || context !== this.context) return
+
+    // Rebuild the battle score on every loop instead of repeating one baked
+    // 40-second render; this changes blast type, timing, level, and position.
+    const cycleStartTime = Math.max(requestedStartTime, context.currentTime + 0.15)
+    for (const event of createTrenchEventSchedule()) {
+      this.scheduleTrenchEvent(context, assets, event, cycleStartTime)
+    }
+
+    const nextCycleStartTime = cycleStartTime + TRENCH_SCENE_DURATION_SECONDS
+    const schedulingLeadSeconds = 1.25
+    const delayMs = Math.max(
+      50,
+      (nextCycleStartTime - schedulingLeadSeconds - context.currentTime) * 1000,
+    )
+    this.trenchCycleTimer = window.setTimeout(() => {
+      this.trenchCycleTimer = null
+      this.scheduleTrenchCycle(context, nextCycleStartTime)
+    }, delayMs)
+  }
+
+  private scheduleTrenchEvent(
+    context: AudioContext,
+    assets: TrenchAudioAssets,
+    event: TrenchEvent,
+    cycleStartTime: number,
+  ) {
+    const eventTime = cycleStartTime + event.startSeconds
+    if (event.kind === 'gunfire' || event.kind === 'gunshot') {
+      const clip = event.kind === 'gunfire' ? assets.gunfire : assets.gunshot
+      if (!clip) return
+      this.scheduleTrenchClip(
+        context,
+        clip,
+        eventTime,
+        (event.kind === 'gunfire' ? 0.17 : 0.2) * event.gain,
+        event.pan,
+        event.kind === 'gunfire' ? 3_400 : 2_700,
+        event.playbackRate,
+      )
+      return
+    }
+
+    const profile = assets.explosions[event.variant] ?? assets.explosions[0]
+    if (!profile?.impact) return
+
+    if (event.variant === 3) {
+      this.scheduleTrenchClip(
+        context,
+        assets.whistle,
+        eventTime - assets.whistle.buffer.duration * 0.9,
+        0.22 * event.gain,
+        event.pan,
+        4_200,
+        event.playbackRate,
+      )
+    }
+
+    this.scheduleTrenchClip(
+      context,
+      profile.impact,
+      eventTime,
+      profile.impactPeak * event.gain,
+      event.pan,
+      profile.impactLowpassHz,
+      event.playbackRate,
+    )
+    this.scheduleTrenchClip(
+      context,
+      profile.impact,
+      eventTime + profile.echoDelaySeconds,
+      profile.impactPeak * event.gain * profile.echoGain,
+      -event.pan * 0.58,
+      profile.impactLowpassHz * 0.62,
+      event.playbackRate * 0.98,
+    )
+
+    if (profile.rumble) {
+      this.scheduleTrenchClip(
+        context,
+        profile.rumble,
+        eventTime + 0.055,
+        profile.rumblePeak * event.gain,
+        event.pan * 0.38,
+        profile.rumbleLowpassHz,
+        event.playbackRate * 0.96,
+      )
+      this.scheduleTrenchClip(
+        context,
+        profile.rumble,
+        eventTime + profile.echoDelaySeconds + 0.08,
+        profile.rumblePeak * event.gain * 0.24,
+        -event.pan * 0.28,
+        Math.min(320, profile.rumbleLowpassHz),
+        event.playbackRate * 0.94,
+      )
+    }
+  }
+
+  private scheduleTrenchClip(
+    context: AudioContext,
+    clip: BufferedAudioClip,
+    requestedStartTime: number,
+    targetPeak: number,
+    pan: number,
+    lowpassHz: number,
+    playbackRate: number,
+  ) {
+    const output = this.trenchEventGain
+    if (!output || clip.peak < 0.000001 || targetPeak <= 0) return
+
+    const startTime = Math.max(requestedStartTime, context.currentTime + 0.005)
+    const source = context.createBufferSource()
+    source.buffer = clip.buffer
+    source.playbackRate.setValueAtTime(Math.max(0.8, Math.min(1.2, playbackRate)), startTime)
+    const lowpass = context.createBiquadFilter()
+    lowpass.type = 'lowpass'
+    lowpass.frequency.setValueAtTime(
+      Math.max(200, Math.min(context.sampleRate * 0.45, lowpassHz)),
+      startTime,
+    )
+    lowpass.Q.value = 0.72
+    const stereoPanner = context.createStereoPanner()
+    stereoPanner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), startTime)
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(Math.min(8, targetPeak / clip.peak), startTime)
+
+    source.connect(lowpass)
+    lowpass.connect(stereoPanner)
+    stereoPanner.connect(gain)
+    gain.connect(output)
+    const nodes = [lowpass, stereoPanner, gain]
+    this.trenchScheduledSources.set(source, nodes)
+    source.onended = () => {
+      this.trenchScheduledSources.delete(source)
+      source.disconnect()
+      for (const node of nodes) node.disconnect()
+    }
+
+    try {
+      source.start(startTime)
+    } catch {
+      source.onended = null
+      this.trenchScheduledSources.delete(source)
+      source.disconnect()
+      for (const node of nodes) node.disconnect()
+    }
+  }
+
+  private stopTrenchEvents() {
+    if (this.trenchCycleTimer !== null) {
+      window.clearTimeout(this.trenchCycleTimer)
+      this.trenchCycleTimer = null
+    }
+
+    for (const [source, nodes] of this.trenchScheduledSources) {
+      source.onended = null
+      try { source.stop() } catch { /* The event may have already ended. */ }
+      source.disconnect()
+      for (const node of nodes) node.disconnect()
+    }
+    this.trenchScheduledSources.clear()
   }
 
   private startMeterLoop() {

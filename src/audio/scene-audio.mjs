@@ -3,36 +3,87 @@ const clampSample = (value) => Math.max(-0.85, Math.min(0.85, value))
 export const TRENCH_SCENE_DURATION_SECONDS = 40
 
 const trenchEventSlots = [
-  { kind: 'gunfire', startSeconds: 1.4, jitterSeconds: 1.1 },
-  { kind: 'explosion', startSeconds: 6.2, jitterSeconds: 1.5 },
-  { kind: 'gunshot', startSeconds: 10.8, jitterSeconds: 1.2 },
-  { kind: 'explosion', startSeconds: 15.1, jitterSeconds: 1.6 },
-  { kind: 'gunfire', startSeconds: 20.2, jitterSeconds: 1.5 },
-  { kind: 'explosion', startSeconds: 24.1, jitterSeconds: 1.4 },
-  { kind: 'gunshot', startSeconds: 28.5, jitterSeconds: 1.2 },
-  { kind: 'explosion', startSeconds: 31.7, jitterSeconds: 0.8 },
+  { kind: 'gunfire', startSeconds: 1.6, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 5.5, jitterSeconds: 1.4 },
+  { kind: 'gunshot', startSeconds: 9.5, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 13.2, jitterSeconds: 1.4 },
+  { kind: 'gunfire', startSeconds: 17.1, jitterSeconds: 1.3 },
+  { kind: 'explosion', startSeconds: 21.0, jitterSeconds: 1.3 },
+  { kind: 'gunshot', startSeconds: 25.0, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 29.0, jitterSeconds: 1.2 },
+  { kind: 'gunfire', startSeconds: 32.4, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 35.4, jitterSeconds: 1.1 },
 ]
+
+function randomValue(random, message = 'The random number generator must return a value in [0, 1).') {
+  const value = random()
+  if (!Number.isFinite(value) || value < 0 || value >= 1) {
+    throw new RangeError(message)
+  }
+  return value
+}
 
 export function createTrenchEventSchedule(random = Math.random) {
   if (typeof random !== 'function') {
     throw new TypeError('A random number generator function is required.')
   }
 
-  const nextRandom = () => {
-    const value = random()
-    if (!Number.isFinite(value) || value < 0 || value >= 1) {
-      throw new RangeError('The random number generator must return a value in [0, 1).')
-    }
-    return value
+  // Each cycle deliberately contains a nearby, distant, heavy, and whistling
+  // explosion. Their order and the fifth blast change on every loop.
+  const explosionVariants = [0, 1, 2, 3, Math.floor(randomValue(random) * 4)]
+  for (let index = explosionVariants.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(randomValue(random) * (index + 1))
+    ;[explosionVariants[index], explosionVariants[swapIndex]] = [explosionVariants[swapIndex], explosionVariants[index]]
   }
 
+  let explosionIndex = 0
   return trenchEventSlots.map((slot) => ({
     kind: slot.kind,
-    startSeconds: slot.startSeconds + (nextRandom() - 0.5) * slot.jitterSeconds,
-    variant: slot.kind === 'explosion' ? Math.floor(nextRandom() * 3) : 0,
-    gain: 0.82 + nextRandom() * 0.32,
-    pan: (nextRandom() * 2 - 1) * 0.72,
+    startSeconds: slot.startSeconds + (randomValue(random) - 0.5) * slot.jitterSeconds,
+    variant: slot.kind === 'explosion' ? explosionVariants[explosionIndex++] : 0,
+    gain: (slot.kind === 'explosion' ? 0.9 : 0.82) + randomValue(random) * (slot.kind === 'explosion' ? 0.2 : 0.32),
+    pan: (randomValue(random) * 2 - 1) * 0.78,
+    playbackRate: 0.91 + randomValue(random) * 0.18,
   })).sort((left, right) => left.startSeconds - right.startSeconds)
+}
+
+export function createShellWhistleSamples(sampleRate, random = Math.random) {
+  if (!Number.isFinite(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
+    throw new RangeError('Sample rate must be between 8 kHz and 192 kHz.')
+  }
+  if (typeof random !== 'function') {
+    throw new TypeError('A random number generator function is required.')
+  }
+
+  const durationSeconds = 1.05
+  const frameCount = Math.round(sampleRate * durationSeconds)
+  const samples = new Float32Array(frameCount)
+  const startFrequency = 1_650 + randomValue(random) * 400
+  const endFrequency = 310 + randomValue(random) * 110
+  const frequencyRatio = endFrequency / startFrequency
+  const phaseStep = (2 * Math.PI) / sampleRate
+  let phase = 0
+  let filteredNoise = 0
+
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const time = frame / sampleRate
+    const progress = frame / Math.max(1, frameCount - 1)
+    const frequency = startFrequency * Math.exp(Math.log(frequencyRatio) * progress)
+    phase += phaseStep * frequency
+    const whiteNoise = randomValue(random) * 2 - 1
+    filteredNoise += 0.12 * (whiteNoise - filteredNoise)
+    const airyNoise = whiteNoise - filteredNoise
+    const attack = Math.min(1, time / 0.08)
+    const release = Math.min(1, (durationSeconds - time) / 0.16)
+    const envelope = attack * release * Math.exp(-1.1 * progress)
+    samples[frame] = envelope * (
+      0.12 * Math.sin(phase)
+      + 0.026 * Math.sin(phase * 2 + 0.2)
+      + 0.015 * airyNoise
+    )
+  }
+
+  return { samples, durationSeconds }
 }
 
 export function createSceneSamples(sampleRate, scene, random = Math.random) {
