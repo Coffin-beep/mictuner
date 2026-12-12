@@ -2,21 +2,40 @@ const RING_SIZE = 8192
 const MAX_DELAY_SAMPLES = 4096
 const TAU = Math.PI * 2
 
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value))
+
 class MicTunePitchShifter extends AudioWorkletProcessor {
   static get parameterDescriptors() {
-    return [{
-      name: 'semitones',
-      defaultValue: 0,
-      minValue: -12,
-      maxValue: 12,
-      automationRate: 'k-rate',
-    }]
+    return [
+      {
+        name: 'semitones',
+        defaultValue: 0,
+        minValue: -12,
+        maxValue: 12,
+        automationRate: 'k-rate',
+      },
+      {
+        name: 'vibratoCents',
+        defaultValue: 0,
+        minValue: 0,
+        maxValue: 100,
+        automationRate: 'k-rate',
+      },
+      {
+        name: 'vibratoRateHz',
+        defaultValue: 5,
+        minValue: 0,
+        maxValue: 12,
+        automationRate: 'k-rate',
+      },
+    ]
   }
 
   constructor() {
     super()
     this.writeIndex = 0
     this.phase = 0
+    this.vibratoPhase = 0
     this.buffers = [new Float32Array(RING_SIZE), new Float32Array(RING_SIZE)]
   }
 
@@ -30,14 +49,24 @@ class MicTunePitchShifter extends AudioWorkletProcessor {
       return true
     }
 
-    const semitones = Math.max(-12, Math.min(12, parameters.semitones[0] ?? 0))
-    const pitchRatio = 2 ** (semitones / 12)
-    const pitchUp = semitones > 0
+    const baseSemitones = clamp(parameters.semitones[0] ?? 0, -12, 12)
+    const vibratoCents = clamp(parameters.vibratoCents?.[0] ?? 0, 0, 100)
+    const vibratoRateHz = clamp(parameters.vibratoRateHz?.[0] ?? 5, 0, 12)
     const delayRange = Math.min(MAX_DELAY_SAMPLES, RING_SIZE / 2 - 2)
-    const phaseStep = semitones === 0 ? 0 : Math.min(0.25, Math.abs(1 - pitchRatio) / delayRange)
     const frameLength = output[0]?.length ?? 0
+    const basePitchRatio = 2 ** (baseSemitones / 12)
+    const basePhaseStep = baseSemitones === 0 ? 0 : Math.min(0.25, Math.abs(1 - basePitchRatio) / delayRange)
 
     for (let frame = 0; frame < frameLength; frame += 1) {
+      const semitones = vibratoCents > 0
+        ? clamp(baseSemitones + Math.sin(this.vibratoPhase) * vibratoCents / 100, -12, 12)
+        : baseSemitones
+      const pitchRatio = vibratoCents > 0 ? 2 ** (semitones / 12) : basePitchRatio
+      const pitchUp = semitones > 0
+      const phaseStep = vibratoCents > 0
+        ? semitones === 0 ? 0 : Math.min(0.25, Math.abs(1 - pitchRatio) / delayRange)
+        : basePhaseStep
+
       for (let channelIndex = 0; channelIndex < output.length; channelIndex += 1) {
         const sourceChannel = input[Math.min(channelIndex, input.length - 1)]
         const sourceSample = sourceChannel?.[frame] ?? 0
@@ -63,6 +92,10 @@ class MicTunePitchShifter extends AudioWorkletProcessor {
       this.writeIndex = (this.writeIndex + 1) % RING_SIZE
       this.phase += phaseStep
       if (this.phase >= 1) this.phase -= 1
+      if (vibratoCents > 0) {
+        this.vibratoPhase += (TAU * vibratoRateHz) / sampleRate
+        if (this.vibratoPhase >= TAU) this.vibratoPhase -= TAU
+      }
     }
 
     return true

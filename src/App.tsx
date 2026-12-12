@@ -14,6 +14,7 @@ import {
   type VoiceSettings,
 } from './audio'
 import { normalizeVoiceSettings } from './audio/voice-settings'
+import { normalizeMonitorVolume } from './audio/monitor-routing.mjs'
 import { readSavedVoicePresets, type SavedVoicePreset } from './voice-presets'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
@@ -36,7 +37,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.8.1',
+      currentVersion: window.mictuner?.version ?? '1.8.2',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -113,6 +114,15 @@ function readSelectedMonitorDevice() {
   }
 }
 
+function readMonitorVolume() {
+  try {
+    const saved = localStorage.getItem('mictuner.monitor-volume')
+    return saved === null ? 100 : normalizeMonitorVolume(Number(saved))
+  } catch {
+    return 100
+  }
+}
+
 function audioErrorMessage(error: unknown) {
   if (error instanceof DOMException) {
     if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') return 'Нет разрешения на микрофон. Проверьте доступ в настройках системы.'
@@ -146,6 +156,7 @@ export default function App() {
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [monitoring, setMonitoring] = useState(false)
+  const [monitorVolume, setMonitorVolume] = useState(readMonitorVolume)
   const [processingBypassed, setProcessingBypassed] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
@@ -258,6 +269,11 @@ export default function App() {
     try { localStorage.setItem('mictuner.voice-settings', JSON.stringify(voiceSettings)) } catch { /* Voice choices remain active for this session. */ }
     engine.setVoiceSettings(voiceSettings)
   }, [engine, voiceSettings])
+
+  useEffect(() => {
+    try { localStorage.setItem('mictuner.monitor-volume', String(monitorVolume)) } catch { /* The setting remains active for this session. */ }
+    engine.setMonitorVolume(monitorVolume)
+  }, [engine, monitorVolume])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -721,6 +737,8 @@ export default function App() {
       activeDeviceName={activeDeviceName}
       onConnectionToggle={() => void toggleConnection()}
       monitoring={monitoring}
+      monitorVolume={monitorVolume}
+      onMonitorVolumeChange={setMonitorVolume}
       onMonitoringChange={setMonitoringState}
       processingBypassed={processingBypassed}
       onProcessingBypassChange={setProcessingBypassState}
@@ -761,6 +779,8 @@ export default function App() {
       connected={connected}
       connecting={connecting}
       monitoring={monitoring}
+      monitorVolume={monitorVolume}
+      onMonitorVolumeChange={setMonitorVolume}
       activeDeviceName={activeDeviceName}
       linuxDiscordRoute={linuxDiscordRoute}
       theme={theme}

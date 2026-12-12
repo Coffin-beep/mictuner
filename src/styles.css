@@ -419,6 +419,8 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .toggle:disabled { opacity: 0.42; cursor: not-allowed; }
 .toggle-knob { width: 13px; height: 13px; display: block; border-radius: 50%; background: var(--toggle-knob); transform: translateX(0); transition: transform 150ms var(--ease), background 150ms var(--ease); }
 .toggle.is-checked .toggle-knob { background: var(--toggle-knob-active); transform: translateX(15px); }
+.monitor-volume-control { margin-top: 10px; }
+.monitor-volume-control > small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; line-height: 13px; }
 .monitor-device-control { display: grid; gap: 6px; margin-top: 9px; }
 .monitor-device-control > label { color: var(--secondary); font-size: 10px; line-height: 14px; }
 .monitor-device-control > small { color: var(--muted); font-size: 9px; line-height: 13px; }
@@ -610,6 +612,8 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .settings-note strong, .settings-note span:not(.note-icon) { display: block; }
 .settings-note strong { color: var(--secondary); font-size: 10px; line-height: 14px; font-weight: 500; }
 .settings-note div > span { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 14px; }
+.settings-monitor-volume { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--line); }
+.monitor-volume-note { margin-top: 5px; color: var(--muted); font-size: 9px; line-height: 13px; }
 .app-status-panel, .app-about-panel { grid-column: 1 / -1; }
 .app-status-panel .settings-section-head, .app-about-panel .settings-section-head { margin-bottom: 14px; }
 .discord-guide-panel { grid-column: 1 / -1; overflow: hidden; padding: 0; border-color: var(--line-strong); background: var(--panel); box-shadow: none; }
