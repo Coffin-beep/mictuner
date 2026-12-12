@@ -73,7 +73,7 @@ const voiceModes: VoiceModeInfo[] = [
   },
   {
     id: 'anime', title: 'Аниме-гёрл', description: 'Живая обработка микрофона: высокий женственный тембр с поднятыми формантами и звонкой подачей', detail: 'ANIME GIRL', icon: Sparkles,
-    settings: { mode: 'anime', mix: 96, pitchSemitones: 10, toneHz: 8_000 },
+    settings: { mode: 'anime', mix: 96, pitchSemitones: 10, formantShiftSemitones: 5.5, toneHz: 8_000 },
   },
   {
     id: 'crying', title: 'Заплаканный голос', description: 'Живой дрожащий тембр с надломом, мягким тремоло и плавающей высотой', detail: 'CRYING VOICE', icon: Heart,
@@ -164,6 +164,12 @@ export default function VoicePage({
       return Math.max(12, Math.min(100, Math.round(amplitude * 310 + 15)))
     })
   }, [snapshot.waveform])
+  const signalLevel = useMemo(() => {
+    if (!connected || !snapshot.waveform.length) return 0
+    const meanSquare = snapshot.waveform.reduce((sum, sample) => sum + sample * sample, 0) / snapshot.waveform.length
+    return Math.min(1, Math.sqrt(meanSquare) * 4)
+  }, [connected, snapshot.waveform])
+  const voiceVisualStyle = { '--voice-signal-scale': `${1 + signalLevel * 0.08}` } as CSSProperties
 
   useEffect(() => {
     try { localStorage.setItem('mictuner.favorite-voices', JSON.stringify(favorites)) } catch { /* Favorites still work in this session. */ }
@@ -236,7 +242,7 @@ export default function VoicePage({
           )}
         </div>
 
-        <div className={`voice-visual ${connected ? 'is-active' : ''}`} aria-label={connected ? 'Визуализация сигнала микрофона' : 'Визуализация ожидает сигнал'}>
+        <div className={`voice-visual ${connected ? 'is-active' : ''}`} style={voiceVisualStyle} aria-label={connected ? 'Визуализация сигнала микрофона' : 'Визуализация ожидает сигнал'}>
           <span className="voice-visual-glow" />
           <span className="voice-orbit voice-orbit-outer" />
           <span className="voice-orbit voice-orbit-inner" />
@@ -382,6 +388,20 @@ export default function VoicePage({
               format={formatPitch}
               onChange={(value) => onSettingChange('pitchSemitones', value)}
             />
+          )}
+          {settings.mode === 'anime' && (
+            <div className="voice-formant-setting">
+              <RangeControl
+                label="Сдвиг формант"
+                value={settings.formantShiftSemitones}
+                min={-6}
+                max={6}
+                step={0.5}
+                format={(value) => `${value > 0 ? '+' : ''}${Number.isInteger(value) ? value : value.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ст.`}
+                onChange={(value) => onSettingChange('formantShiftSemitones', value)}
+              />
+              <p>Меняет резонансы тембра отдельно от высоты голоса.</p>
+            </div>
           )}
           {settings.mode === 'crying' && (
             <RangeControl

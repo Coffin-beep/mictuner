@@ -1216,9 +1216,10 @@ export class AudioEngine {
     this.barrelUpperResonance?.frequency.setTargetAtTime(Math.min(maxToneHz, 1_100 + resonance * 5), now, 0.04)
     this.barrelUpperResonance?.gain.setTargetAtTime(1.8 + resonance * 0.035, now, 0.04)
     this.barrelReflectionDelay2?.delayTime.setTargetAtTime(0.016 + resonance / 20_000, now, 0.04)
-    const feminineFormantRatio = 2 ** (Math.max(0, pitchSemitones) * 0.55 / 12)
-    this.animeFormant?.frequency.setTargetAtTime(Math.min(maxToneHz, 2_150 * feminineFormantRatio), now, 0.04)
-    this.animePresence?.frequency.setTargetAtTime(Math.min(maxToneHz, 3_450 * feminineFormantRatio), now, 0.04)
+    const formantShiftSemitones = Math.max(-6, Math.min(6, settings.formantShiftSemitones))
+    const formantRatio = 2 ** (formantShiftSemitones / 12)
+    this.animeFormant?.frequency.setTargetAtTime(Math.min(maxToneHz, 2_150 * formantRatio), now, 0.04)
+    this.animePresence?.frequency.setTargetAtTime(Math.min(maxToneHz, 3_450 * formantRatio), now, 0.04)
     this.animeAir?.frequency.setTargetAtTime(Math.min(maxToneHz, Math.max(4_500, settings.toneHz)), now, 0.04)
 
     this.radioHighPass?.frequency.setTargetAtTime(settings.mode === 'trench' ? 380 : 320, now, 0.04)
