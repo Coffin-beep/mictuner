@@ -1,10 +1,23 @@
 export type SceneAmbience = 'tank' | 'trench'
+export type TrenchEventKind = 'gunfire' | 'gunshot' | 'explosion'
 
 export interface SceneSamples {
   left: Float32Array
   right: Float32Array
   durationSeconds: number
 }
+
+export interface TrenchEvent {
+  kind: TrenchEventKind
+  startSeconds: number
+  variant: number
+  gain: number
+  pan: number
+}
+
+export const TRENCH_SCENE_DURATION_SECONDS: number
+
+export function createTrenchEventSchedule(random?: () => number): TrenchEvent[]
 
 export function createSceneSamples(
   sampleRate: number,

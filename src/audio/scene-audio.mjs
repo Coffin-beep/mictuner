@@ -1,5 +1,40 @@
 const clampSample = (value) => Math.max(-0.85, Math.min(0.85, value))
 
+export const TRENCH_SCENE_DURATION_SECONDS = 40
+
+const trenchEventSlots = [
+  { kind: 'gunfire', startSeconds: 1.4, jitterSeconds: 1.1 },
+  { kind: 'explosion', startSeconds: 6.2, jitterSeconds: 1.5 },
+  { kind: 'gunshot', startSeconds: 10.8, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 15.1, jitterSeconds: 1.6 },
+  { kind: 'gunfire', startSeconds: 20.2, jitterSeconds: 1.5 },
+  { kind: 'explosion', startSeconds: 24.1, jitterSeconds: 1.4 },
+  { kind: 'gunshot', startSeconds: 28.5, jitterSeconds: 1.2 },
+  { kind: 'explosion', startSeconds: 31.7, jitterSeconds: 0.8 },
+]
+
+export function createTrenchEventSchedule(random = Math.random) {
+  if (typeof random !== 'function') {
+    throw new TypeError('A random number generator function is required.')
+  }
+
+  const nextRandom = () => {
+    const value = random()
+    if (!Number.isFinite(value) || value < 0 || value >= 1) {
+      throw new RangeError('The random number generator must return a value in [0, 1).')
+    }
+    return value
+  }
+
+  return trenchEventSlots.map((slot) => ({
+    kind: slot.kind,
+    startSeconds: slot.startSeconds + (nextRandom() - 0.5) * slot.jitterSeconds,
+    variant: slot.kind === 'explosion' ? Math.floor(nextRandom() * 3) : 0,
+    gain: 0.82 + nextRandom() * 0.32,
+    pan: (nextRandom() * 2 - 1) * 0.72,
+  })).sort((left, right) => left.startSeconds - right.startSeconds)
+}
+
 export function createSceneSamples(sampleRate, scene, random = Math.random) {
   if (!Number.isFinite(sampleRate) || sampleRate < 8_000 || sampleRate > 192_000) {
     throw new RangeError('Sample rate must be between 8 kHz and 192 kHz.')
@@ -8,7 +43,7 @@ export function createSceneSamples(sampleRate, scene, random = Math.random) {
     throw new TypeError('Unknown MicTune ambience scene.')
   }
 
-  const durationSeconds = scene === 'tank' ? 8 : 12
+  const durationSeconds = scene === 'tank' ? 8 : TRENCH_SCENE_DURATION_SECONDS
   const frameCount = Math.round(sampleRate * durationSeconds)
   const left = new Float32Array(frameCount)
   const right = new Float32Array(frameCount)

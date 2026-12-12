@@ -72,6 +72,10 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'chipmunk', mix: 78, pitchSemitones: 5 },
   },
   {
+    id: 'anime', title: 'Аниме-голос', description: 'Повышенный голос с яркой серединой и лёгким воздушным верхом', detail: 'ANIME VOICE', icon: Sparkles,
+    settings: { mode: 'anime', mix: 84, pitchSemitones: 4, toneHz: 7_200 },
+  },
+  {
     id: 'alien', title: 'Инопланетянин', description: 'Сдвиг тона, модуляция и плотная сатурация', detail: 'ALIEN', icon: WandSparkles,
     settings: { mode: 'alien', mix: 76, pitchSemitones: 3, robotFrequencyHz: 42, robotDrive: 42 },
   },
@@ -86,6 +90,10 @@ const voiceModes: VoiceModeInfo[] = [
   {
     id: 'echo', title: 'Эхо', description: 'Пространственный повтор с регулируемой отдачей', detail: 'DELAY', icon: Clock3,
     settings: { mode: 'echo', mix: 72, echoDelayMs: 280, echoFeedback: 28 },
+  },
+  {
+    id: 'barrel', title: 'Бочка', description: 'Глухой полый голос с резонансом и короткими отражениями', detail: 'BARREL VOICE', icon: Waves,
+    settings: { mode: 'barrel', mix: 82, toneHz: 2_400, robotDrive: 42 },
   },
   {
     id: 'tank', title: 'Танк', description: 'Глухой металлический интерком и приглушённый гул двигателя', detail: 'TANK COMMS', icon: Waves,
@@ -360,12 +368,12 @@ export default function VoicePage({
           {(settings.mode === 'tank' || settings.mode === 'trench') && (
             <RangeControl label="Громкость окружения" value={settings.sceneLevel} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('sceneLevel', value)} />
           )}
-          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'alien') && (
+          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'anime' || settings.mode === 'alien') && (
             <RangeControl
-              label="Сдвиг тона"
+              label={settings.mode === 'anime' ? 'Высота голоса' : 'Сдвиг тона'}
               value={settings.pitchSemitones}
-              min={settings.mode === 'deep' ? -12 : 1}
-              max={settings.mode === 'deep' ? -1 : 12}
+              min={settings.mode === 'deep' ? -12 : settings.mode === 'anime' ? 2 : 1}
+              max={settings.mode === 'deep' ? -1 : settings.mode === 'anime' ? 8 : 12}
               step={1}
               format={formatPitch}
               onChange={(value) => onSettingChange('pitchSemitones', value)}
@@ -373,6 +381,15 @@ export default function VoicePage({
           )}
           {(settings.mode === 'telephone' || settings.mode === 'megaphone') && (
             <RangeControl label="Яркость тембра" value={settings.toneHz} min={1_600} max={9_000} step={100} format={(value) => `${(value / 1000).toFixed(1)} kHz`} onChange={(value) => onSettingChange('toneHz', value)} />
+          )}
+          {settings.mode === 'anime' && (
+            <RangeControl label="Яркость тембра" value={settings.toneHz} min={4_500} max={9_000} step={100} format={(value) => `${(value / 1000).toFixed(1)} kHz`} onChange={(value) => onSettingChange('toneHz', value)} />
+          )}
+          {settings.mode === 'barrel' && (
+            <>
+              <RangeControl label="Глухота" value={settings.toneHz} min={1_200} max={4_500} step={100} format={(value) => `${(value / 1000).toFixed(1)} kHz`} onChange={(value) => onSettingChange('toneHz', value)} />
+              <RangeControl label="Резонанс" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
+            </>
           )}
           {settings.mode === 'megaphone' && (
             <RangeControl label="Перегрузка" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
