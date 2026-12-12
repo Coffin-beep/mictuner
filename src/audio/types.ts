@@ -33,6 +33,7 @@ export const VOICE_EFFECT_MODES = [
   'deep',
   'chipmunk',
   'anime',
+  'crying',
   'alien',
   'telephone',
   'megaphone',
@@ -54,6 +55,7 @@ export interface VoiceSettings {
   toneHz: number
   echoDelayMs: number
   echoFeedback: number
+  cryingIntensity: number
   sceneLevel: number
 }
 
@@ -112,6 +114,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   toneHz: 3400,
   echoDelayMs: 280,
   echoFeedback: 28,
+  cryingIntensity: 64,
   sceneLevel: 34,
 }
 

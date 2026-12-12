@@ -51,6 +51,8 @@ interface StudioPageProps {
   activeDeviceName: string
   onConnectionToggle: () => void
   monitoring: boolean
+  monitorVolume: number
+  onMonitorVolumeChange: (volume: number) => void
   onMonitoringChange: (enabled: boolean) => void
   processingBypassed: boolean
   onProcessingBypassChange: (enabled: boolean) => void
@@ -91,6 +93,8 @@ export default function StudioPage({
   activeDeviceName,
   onConnectionToggle,
   monitoring,
+  monitorVolume,
+  onMonitorVolumeChange,
   onMonitoringChange,
   processingBypassed,
   onProcessingBypassChange,
@@ -292,6 +296,18 @@ export default function StudioPage({
               label="Включить вывод и мониторинг"
               disabled={!connected}
             />
+          </div>
+          <div className="monitor-volume-control">
+            <RangeControl
+              label="Громкость в наушниках"
+              value={monitorVolume}
+              min={0}
+              max={100}
+              step={1}
+              format={(value) => `${value}%`}
+              onChange={onMonitorVolumeChange}
+            />
+            <small>Меняет громкость наушников отдельно; если они совпадают с выходом приложения, уровень общего устройства тоже изменится.</small>
           </div>
           <div className="monitor-device-control">
             <label htmlFor="studio-monitor-device">Наушники / выход мониторинга</label>

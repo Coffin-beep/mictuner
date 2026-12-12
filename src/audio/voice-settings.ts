@@ -27,6 +27,7 @@ export function normalizeVoiceSettings(value: unknown): VoiceSettings {
     toneHz: boundedNumber(parsed.toneHz, 1_600, 9_000, DEFAULT_VOICE_SETTINGS.toneHz),
     echoDelayMs: boundedNumber(parsed.echoDelayMs, 80, 650, DEFAULT_VOICE_SETTINGS.echoDelayMs),
     echoFeedback: boundedNumber(parsed.echoFeedback, 0, 72, DEFAULT_VOICE_SETTINGS.echoFeedback),
+    cryingIntensity: boundedNumber(parsed.cryingIntensity, 0, 100, DEFAULT_VOICE_SETTINGS.cryingIntensity),
     sceneLevel: boundedNumber(parsed.sceneLevel, 0, 100, DEFAULT_VOICE_SETTINGS.sceneLevel),
   }
 }

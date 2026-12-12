@@ -18,7 +18,7 @@ import {
   type SceneAmbience,
   type TrenchEvent,
 } from './scene-audio.mjs'
-import { hasSeparateMonitorOutput } from './monitor-routing.mjs'
+import { getMonitoringGains, hasSeparateMonitorOutput, normalizeMonitorVolume } from './monitor-routing.mjs'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
 const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
@@ -198,6 +198,15 @@ export class AudioEngine {
   private animePresence: BiquadFilterNode | null = null
   private animeAir: BiquadFilterNode | null = null
   private animeWetGain: GainNode | null = null
+  private cryingTremolo: GainNode | null = null
+  private cryingOscillator: OscillatorNode | null = null
+  private cryingDepth: GainNode | null = null
+  private cryingHighPass: BiquadFilterNode | null = null
+  private cryingBody: BiquadFilterNode | null = null
+  private cryingNasal: BiquadFilterNode | null = null
+  private cryingFormant: BiquadFilterNode | null = null
+  private cryingAir: BiquadFilterNode | null = null
+  private cryingWetGain: GainNode | null = null
   private telephoneHighPass: BiquadFilterNode | null = null
   private telephoneLowPass: BiquadFilterNode | null = null
   private telephoneShaper: WaveShaperNode | null = null
@@ -228,6 +237,7 @@ export class AudioEngine {
   private monitorDeviceId = ''
   private defaultOutputDeviceId = ''
   private monitoringEnabled = false
+  private monitorVolume = 100
   private recordDestination: MediaStreamAudioDestinationNode | null = null
   private recorder: MediaRecorder | null = null
   private recordingParts: BlobPart[] = []
@@ -318,12 +328,18 @@ export class AudioEngine {
     return this.monitoringEnabled && hasSeparateMonitorOutput(outputDeviceId, monitorDeviceId)
   }
 
+  setMonitorVolume(value: number) {
+    this.monitorVolume = normalizeMonitorVolume(value)
+    this.syncMonitorPlayback()
+  }
+
   private syncMonitorPlayback() {
     if (!this.context || !this.outputRouteGain || !this.monitorGain || !this.monitorAudioElement) return
     const now = this.context.currentTime
     const shouldPlay = this.shouldPlayMonitorSeparately()
-    this.outputRouteGain.gain.setTargetAtTime(this.monitoringEnabled ? 0.55 : 0, now, 0.025)
-    this.monitorGain.gain.setTargetAtTime(shouldPlay ? 0.55 : 0, now, 0.025)
+    const gains = getMonitoringGains(this.monitoringEnabled, shouldPlay, this.monitorVolume)
+    this.outputRouteGain.gain.setTargetAtTime(gains.outputRouteGain, now, 0.025)
+    this.monitorGain.gain.setTargetAtTime(gains.monitorGain, now, 0.025)
     if (!shouldPlay) {
       this.monitorAudioElement.pause()
       return
@@ -436,6 +452,15 @@ export class AudioEngine {
     const animePresence = context.createBiquadFilter()
     const animeAir = context.createBiquadFilter()
     const animeWetGain = context.createGain()
+    const cryingTremolo = context.createGain()
+    const cryingOscillator = context.createOscillator()
+    const cryingDepth = context.createGain()
+    const cryingHighPass = context.createBiquadFilter()
+    const cryingBody = context.createBiquadFilter()
+    const cryingNasal = context.createBiquadFilter()
+    const cryingFormant = context.createBiquadFilter()
+    const cryingAir = context.createBiquadFilter()
+    const cryingWetGain = context.createGain()
     const telephoneHighPass = context.createBiquadFilter()
     const telephoneLowPass = context.createBiquadFilter()
     const telephoneShaper = context.createWaveShaper()
@@ -560,24 +585,47 @@ export class AudioEngine {
     pitchFallback.frequency.value = 180
     pitchFallback.gain.value = 4
     animeHighPass.type = 'highpass'
-    animeHighPass.frequency.value = 135
+    animeHighPass.frequency.value = 155
     animeHighPass.Q.value = 0.72
     animeBody.type = 'peaking'
-    animeBody.frequency.value = 430
-    animeBody.Q.value = 0.82
-    animeBody.gain.value = -2.6
+    animeBody.frequency.value = 390
+    animeBody.Q.value = 0.78
+    animeBody.gain.value = -3.8
     animeFormant.type = 'peaking'
-    animeFormant.frequency.value = 1_850
-    animeFormant.Q.value = 0.9
-    animeFormant.gain.value = 2.5
+    animeFormant.frequency.value = 2_150
+    animeFormant.Q.value = 0.92
+    animeFormant.gain.value = 5.4
     animePresence.type = 'peaking'
-    animePresence.frequency.value = 3_050
-    animePresence.Q.value = 0.82
-    animePresence.gain.value = 4.2
+    animePresence.frequency.value = 3_450
+    animePresence.Q.value = 0.88
+    animePresence.gain.value = 5.2
     animeAir.type = 'highshelf'
-    animeAir.frequency.value = 7_000
-    animeAir.gain.value = 2.8
+    animeAir.frequency.value = 6_300
+    animeAir.gain.value = 3.8
     animeWetGain.gain.value = 0
+    cryingTremolo.gain.value = 1
+    cryingOscillator.type = 'sine'
+    cryingOscillator.frequency.value = 5.5
+    cryingDepth.gain.value = 0
+    cryingHighPass.type = 'highpass'
+    cryingHighPass.frequency.value = 175
+    cryingHighPass.Q.value = 0.72
+    cryingBody.type = 'peaking'
+    cryingBody.frequency.value = 480
+    cryingBody.Q.value = 0.85
+    cryingBody.gain.value = -1.8
+    cryingNasal.type = 'peaking'
+    cryingNasal.frequency.value = 1_450
+    cryingNasal.Q.value = 1.1
+    cryingNasal.gain.value = 2.8
+    cryingFormant.type = 'peaking'
+    cryingFormant.frequency.value = 2_850
+    cryingFormant.Q.value = 0.9
+    cryingFormant.gain.value = 1.8
+    cryingAir.type = 'highshelf'
+    cryingAir.frequency.value = 5_400
+    cryingAir.gain.value = 1.8
+    cryingWetGain.gain.value = 0
     telephoneHighPass.type = 'highpass'
     telephoneHighPass.frequency.value = 320
     telephoneLowPass.type = 'lowpass'
@@ -670,6 +718,16 @@ export class AudioEngine {
     animePresence.connect(animeAir)
     animeAir.connect(animeWetGain)
     animeWetGain.connect(processedPathGain)
+    pitchSource.connect(cryingTremolo)
+    cryingOscillator.connect(cryingDepth)
+    cryingDepth.connect(cryingTremolo.gain)
+    cryingTremolo.connect(cryingHighPass)
+    cryingHighPass.connect(cryingBody)
+    cryingBody.connect(cryingNasal)
+    cryingNasal.connect(cryingFormant)
+    cryingFormant.connect(cryingAir)
+    cryingAir.connect(cryingWetGain)
+    cryingWetGain.connect(processedPathGain)
     alienWetGain.connect(processedPathGain)
     compressor.connect(telephoneHighPass)
     telephoneHighPass.connect(telephoneLowPass)
@@ -709,6 +767,7 @@ export class AudioEngine {
     masterLimiter.connect(recordDestination)
     robotOscillator.start()
     alienOscillator.start()
+    cryingOscillator.start()
     tankVibrationOscillator.start()
     tankSceneSource.start()
     trenchSceneSource.start()
@@ -772,6 +831,15 @@ export class AudioEngine {
     this.animePresence = animePresence
     this.animeAir = animeAir
     this.animeWetGain = animeWetGain
+    this.cryingTremolo = cryingTremolo
+    this.cryingOscillator = cryingOscillator
+    this.cryingDepth = cryingDepth
+    this.cryingHighPass = cryingHighPass
+    this.cryingBody = cryingBody
+    this.cryingNasal = cryingNasal
+    this.cryingFormant = cryingFormant
+    this.cryingAir = cryingAir
+    this.cryingWetGain = cryingWetGain
     this.telephoneHighPass = telephoneHighPass
     this.telephoneLowPass = telephoneLowPass
     this.telephoneShaper = telephoneShaper
@@ -858,8 +926,9 @@ export class AudioEngine {
 
     const now = this.context.currentTime
     const shouldPlay = this.shouldPlayMonitorSeparately()
-    this.outputRouteGain.gain.setTargetAtTime(enabled ? 0.55 : 0, now, 0.025)
-    this.monitorGain.gain.setTargetAtTime(shouldPlay ? 0.55 : 0, now, 0.025)
+    const gains = getMonitoringGains(enabled, shouldPlay, this.monitorVolume)
+    this.outputRouteGain.gain.setTargetAtTime(gains.outputRouteGain, now, 0.025)
+    this.monitorGain.gain.setTargetAtTime(gains.monitorGain, now, 0.025)
     if (!shouldPlay) {
       this.monitorAudioElement.pause()
       return
@@ -952,6 +1021,10 @@ export class AudioEngine {
       try { this.alienOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
       this.alienOscillator = null
     }
+    if (this.cryingOscillator) {
+      try { this.cryingOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
+      this.cryingOscillator = null
+    }
     if (this.tankVibrationOscillator) {
       try { this.tankVibrationOscillator.stop() } catch { /* Oscillator may already be stopped. */ }
       this.tankVibrationOscillator = null
@@ -1019,6 +1092,14 @@ export class AudioEngine {
     this.animePresence = null
     this.animeAir = null
     this.animeWetGain = null
+    this.cryingTremolo = null
+    this.cryingDepth = null
+    this.cryingHighPass = null
+    this.cryingBody = null
+    this.cryingNasal = null
+    this.cryingFormant = null
+    this.cryingAir = null
+    this.cryingWetGain = null
     this.telephoneHighPass = null
     this.telephoneLowPass = null
     this.telephoneShaper = null
@@ -1082,6 +1163,8 @@ export class AudioEngine {
     const barrelMix = settings.mode === 'barrel' ? mix : 0
     const pitchMix = settings.mode === 'deep' || settings.mode === 'chipmunk' ? mix : 0
     const animeMix = settings.mode === 'anime' ? mix : 0
+    const cryingMix = settings.mode === 'crying' ? mix : 0
+    const cryingIntensity = Math.max(0, Math.min(1, settings.cryingIntensity / 100))
     const alienMix = settings.mode === 'alien' ? mix : 0
     const telephoneMix = settings.mode === 'telephone' ? mix : 0
     const megaphoneMix = settings.mode === 'megaphone' ? mix : 0
@@ -1107,6 +1190,12 @@ export class AudioEngine {
     this.trenchEventGain?.gain.setTargetAtTime(trenchEventLevel, now, 0.12)
     this.pitchWetGain?.gain.setTargetAtTime(pitchMix, now, 0.025)
     this.animeWetGain?.gain.setTargetAtTime(animeMix, now, 0.025)
+    this.cryingWetGain?.gain.setTargetAtTime(cryingMix, now, 0.025)
+    this.cryingDepth?.gain.setTargetAtTime(cryingIntensity * 0.22, now, 0.04)
+    this.cryingOscillator?.frequency.setTargetAtTime(4.2 + cryingIntensity * 2.3, now, 0.04)
+    this.cryingNasal?.gain.setTargetAtTime(2.4 + cryingIntensity * 1.8, now, 0.04)
+    this.cryingFormant?.gain.setTargetAtTime(1.2 + cryingIntensity * 1.8, now, 0.04)
+    this.cryingAir?.gain.setTargetAtTime(0.8 + cryingIntensity * 2.1, now, 0.04)
     this.alienWetGain?.gain.setTargetAtTime(alienMix, now, 0.025)
     this.telephoneWetGain?.gain.setTargetAtTime(telephoneMix, now, 0.025)
     this.megaphoneWetGain?.gain.setTargetAtTime(megaphoneMix, now, 0.025)
@@ -1127,9 +1216,9 @@ export class AudioEngine {
     this.barrelUpperResonance?.frequency.setTargetAtTime(Math.min(maxToneHz, 1_100 + resonance * 5), now, 0.04)
     this.barrelUpperResonance?.gain.setTargetAtTime(1.8 + resonance * 0.035, now, 0.04)
     this.barrelReflectionDelay2?.delayTime.setTargetAtTime(0.016 + resonance / 20_000, now, 0.04)
-    const feminineFormantRatio = 2 ** (Math.max(0, pitchSemitones) * 0.35 / 12)
-    this.animeFormant?.frequency.setTargetAtTime(Math.min(maxToneHz, 1_850 * feminineFormantRatio), now, 0.04)
-    this.animePresence?.frequency.setTargetAtTime(Math.min(maxToneHz, 3_050 * feminineFormantRatio), now, 0.04)
+    const feminineFormantRatio = 2 ** (Math.max(0, pitchSemitones) * 0.55 / 12)
+    this.animeFormant?.frequency.setTargetAtTime(Math.min(maxToneHz, 2_150 * feminineFormantRatio), now, 0.04)
+    this.animePresence?.frequency.setTargetAtTime(Math.min(maxToneHz, 3_450 * feminineFormantRatio), now, 0.04)
     this.animeAir?.frequency.setTargetAtTime(Math.min(maxToneHz, Math.max(4_500, settings.toneHz)), now, 0.04)
 
     this.radioHighPass?.frequency.setTargetAtTime(settings.mode === 'trench' ? 380 : 320, now, 0.04)
@@ -1146,6 +1235,12 @@ export class AudioEngine {
     this.pitchFallback?.gain.setTargetAtTime(Math.max(0, Math.min(9, Math.abs(pitchSemitones) * 0.55)), now, 0.04)
     if (this.pitchFallback) this.pitchFallback.type = pitchSemitones < 0 ? 'lowshelf' : 'highshelf'
     this.pitchShifter?.parameters.get('semitones')?.setTargetAtTime(pitchSemitones, now, 0.04)
+    this.pitchShifter?.parameters.get('vibratoCents')?.setTargetAtTime(
+      settings.mode === 'crying' ? cryingIntensity * 70 : 0,
+      now,
+      0.04,
+    )
+    this.pitchShifter?.parameters.get('vibratoRateHz')?.setTargetAtTime(4.2 + cryingIntensity * 2.3, now, 0.04)
   }
 
   private scheduleTrenchCycle(context: AudioContext, requestedStartTime: number) {

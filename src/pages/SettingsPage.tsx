@@ -1,7 +1,7 @@
 import { AlertCircle, Check, ExternalLink, Headphones, Info, Palette, RefreshCw, SlidersHorizontal } from 'lucide-react'
 import type { AudioInputDevice, AudioOutputDevice, CaptureSettings } from '../audio/types'
 import type { AppStatusSnapshot, RepositoryStatus, UpdateStatus } from '../update/types'
-import { Toggle } from '../components/Controls'
+import { RangeControl, Toggle } from '../components/Controls'
 import DiscordSetupGuide, { type LinuxDiscordRouteState } from '../components/DiscordSetupGuide'
 import { APP_THEMES, type AppTheme } from '../theme'
 
@@ -16,6 +16,8 @@ interface SettingsPageProps {
   connected: boolean
   connecting: boolean
   monitoring: boolean
+  monitorVolume: number
+  onMonitorVolumeChange: (volume: number) => void
   activeDeviceName: string
   linuxDiscordRoute: LinuxDiscordRouteState
   theme: AppTheme
@@ -119,7 +121,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, monitorVolume, onMonitorVolumeChange, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const latestRelease = appStatus.repository.latestRelease
   const hasNewerStableRelease = Boolean(
     latestRelease
@@ -215,6 +217,18 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <span className="note-icon"><AlertCircle size={15} /></span>
             <div><strong>Для мониторинга используйте наушники</strong><span>Так звук из колонок не попадёт обратно в микрофон</span></div>
           </div>
+          <div className="settings-monitor-volume">
+            <RangeControl
+              label="Громкость в наушниках"
+              value={monitorVolume}
+              min={0}
+              max={100}
+              step={1}
+              format={(value) => `${value}%`}
+              onChange={onMonitorVolumeChange}
+            />
+            <p className="monitor-volume-note">Регулирует громкость наушников отдельно; если они совпадают с выходом приложения, уровень общего устройства тоже изменится.</p>
+          </div>
         </section>
 
         <section className="panel settings-panel theme-settings-panel">
@@ -306,7 +320,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.1'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.2'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>

@@ -72,8 +72,12 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'chipmunk', mix: 78, pitchSemitones: 5 },
   },
   {
-    id: 'anime', title: 'Аниме-голос', description: 'Высокий женственный тембр в аниме-стиле с мягкой, звонкой подачей', detail: 'ANIME GIRL', icon: Sparkles,
-    settings: { mode: 'anime', mix: 92, pitchSemitones: 7, toneHz: 7_000 },
+    id: 'anime', title: 'Аниме-гёрл', description: 'Живая обработка микрофона: высокий женственный тембр с поднятыми формантами и звонкой подачей', detail: 'ANIME GIRL', icon: Sparkles,
+    settings: { mode: 'anime', mix: 96, pitchSemitones: 10, toneHz: 8_000 },
+  },
+  {
+    id: 'crying', title: 'Заплаканный голос', description: 'Живой дрожащий тембр с надломом, мягким тремоло и плавающей высотой', detail: 'CRYING VOICE', icon: Heart,
+    settings: { mode: 'crying', mix: 90, pitchSemitones: 3, cryingIntensity: 64 },
   },
   {
     id: 'alien', title: 'Инопланетянин', description: 'Сдвиг тона, модуляция и плотная сатурация', detail: 'ALIEN', icon: WandSparkles,
@@ -368,15 +372,26 @@ export default function VoicePage({
           {(settings.mode === 'tank' || settings.mode === 'trench') && (
             <RangeControl label="Громкость окружения" value={settings.sceneLevel} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('sceneLevel', value)} />
           )}
-          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'anime' || settings.mode === 'alien') && (
+          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'anime' || settings.mode === 'crying' || settings.mode === 'alien') && (
             <RangeControl
               label={settings.mode === 'anime' ? 'Высота голоса' : 'Сдвиг тона'}
               value={settings.pitchSemitones}
-              min={settings.mode === 'deep' ? -12 : settings.mode === 'anime' ? 2 : 1}
-              max={settings.mode === 'deep' ? -1 : settings.mode === 'anime' ? 8 : 12}
+              min={settings.mode === 'deep' ? -12 : settings.mode === 'anime' ? 6 : settings.mode === 'crying' ? 0 : 1}
+              max={settings.mode === 'deep' ? -1 : settings.mode === 'anime' ? 12 : settings.mode === 'crying' ? 6 : 12}
               step={1}
               format={formatPitch}
               onChange={(value) => onSettingChange('pitchSemitones', value)}
+            />
+          )}
+          {settings.mode === 'crying' && (
+            <RangeControl
+              label="Дрожь и надлом"
+              value={settings.cryingIntensity}
+              min={0}
+              max={100}
+              step={1}
+              format={(value) => `${value}%`}
+              onChange={(value) => onSettingChange('cryingIntensity', value)}
             />
           )}
           {(settings.mode === 'telephone' || settings.mode === 'megaphone') && (
