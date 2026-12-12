@@ -42,13 +42,39 @@ test('trench ambience provides a bounded stereo wind bed for bundled events', as
   const { createSceneSamples } = await sceneAudio
   const samples = createSceneSamples(8_000, 'trench', seededRandom(20))
 
-  assert.equal(samples.durationSeconds, 12)
-  assert.equal(samples.left.length, 96_000)
-  assert.equal(samples.right.length, 96_000)
+  assert.equal(samples.durationSeconds, 40)
+  assert.equal(samples.left.length, 320_000)
+  assert.equal(samples.right.length, 320_000)
   assert.ok(peakOf(samples.left) > 0.02)
   assert.ok(peakOf(samples.left) < 0.1)
   assert.ok(peakOf(samples.right) < 0.1)
   assert.notDeepEqual(samples.left, samples.right)
+})
+
+test('trench battle events use a jittered, deterministic schedule across the long ambience loop', async () => {
+  const { createTrenchEventSchedule, TRENCH_SCENE_DURATION_SECONDS } = await sceneAudio
+  const events = createTrenchEventSchedule(seededRandom(887))
+  const repeated = createTrenchEventSchedule(seededRandom(887))
+  const explosions = events.filter((event) => event.kind === 'explosion')
+
+  assert.deepEqual(events, repeated)
+  assert.equal(TRENCH_SCENE_DURATION_SECONDS, 40)
+  assert.equal(events.length, 8)
+  assert.equal(explosions.length, 4)
+  assert.deepEqual(events.map((event) => event.startSeconds), [...events.map((event) => event.startSeconds)].sort((a, b) => a - b))
+  assert.ok(events[0].startSeconds < 3)
+  assert.ok(events.at(-1).startSeconds < TRENCH_SCENE_DURATION_SECONDS - 7)
+  assert.ok(explosions.every((event) => event.variant >= 0 && event.variant <= 2))
+  assert.ok(events.every((event) => event.pan >= -0.72 && event.pan <= 0.72))
+  assert.ok(events.every((event) => event.gain >= 0.82 && event.gain <= 1.14))
+  assert.notDeepEqual(events, createTrenchEventSchedule(seededRandom(889)))
+})
+
+test('trench event schedule rejects invalid random sources', async () => {
+  const { createTrenchEventSchedule } = await sceneAudio
+
+  assert.throws(() => createTrenchEventSchedule(null), TypeError)
+  assert.throws(() => createTrenchEventSchedule(() => 1), RangeError)
 })
 
 test('mixes decoded audio clips at the requested offset with stereo panning', async () => {

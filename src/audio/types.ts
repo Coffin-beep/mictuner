@@ -32,10 +32,12 @@ export const VOICE_EFFECT_MODES = [
   'radio',
   'deep',
   'chipmunk',
+  'anime',
   'alien',
   'telephone',
   'megaphone',
   'echo',
+  'barrel',
   'tank',
   'trench',
 ] as const

@@ -36,7 +36,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.7.1',
+      currentVersion: window.mictuner?.version ?? '1.8.0',
       latestVersion: null,
       progress: null,
       checkedAt: null,
