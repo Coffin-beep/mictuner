@@ -8,6 +8,7 @@ const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio
 const { formatUpdaterError } = require('./updater-errors.cjs')
 const { configureUpdaterFeed } = require('./updater-config.cjs')
 const { EMPTY_MINI_OVERLAY_STATE, isMiniOverlayCommand, normalizeMiniOverlayState } = require('./mini-mode.cjs')
+const { createMainWindowCloseHandler } = require('./window-close.cjs')
 
 let mainWindow
 let miniWindow
@@ -25,6 +26,26 @@ const RELEASES_PAGE_URL = 'https://github.com/Coffin-beep/mictuner/releases'
 const BLACKHOLE_WEBSITE_URL = 'https://existential.audio/blackhole/'
 const RELEASES_API_URL = 'https://api.github.com/repos/Coffin-beep/mictuner/releases?per_page=1'
 const REPOSITORY_CACHE_MS = 5 * 60 * 1000
+
+const handleMainWindowClose = createMainWindowCloseHandler({
+  app,
+  dialog,
+  hideToTray,
+  isQuitting: () => isQuitting,
+  setQuitting: (value) => { isQuitting = value },
+  onTrayFailure: (window) => {
+    if (!window || window.isDestroyed()) return
+    void dialog.showMessageBox(window, {
+      type: 'error',
+      title: 'Не удалось свернуть MicTune',
+      message: 'Не удалось создать значок MicTune в системном трее.',
+      detail: 'Окно останется открытым. Попробуйте снова или закройте приложение полностью.',
+      buttons: ['Понятно'],
+      defaultId: 0,
+    }).catch((error) => console.error('Не удалось показать ошибку сворачивания MicTune:', error?.message ?? String(error)))
+  },
+  onError: (error) => console.error('Не удалось показать варианты закрытия MicTune:', error?.message ?? String(error)),
+})
 
 let updateStatus = {
   phase: 'idle',
@@ -324,27 +345,25 @@ function createWindow() {
     },
   })
 
-  mainWindow.once('ready-to-show', () => {
-    if (!mainWindow || isQuitting) return
-    mainWindow.setSkipTaskbar(false)
-    mainWindow.show()
+  const currentMainWindow = mainWindow
+  currentMainWindow.once('ready-to-show', () => {
+    if (isQuitting || currentMainWindow.isDestroyed()) return
+    currentMainWindow.setSkipTaskbar(false)
+    currentMainWindow.show()
   })
-  mainWindow.on('minimize', (event) => {
-    if (isQuitting) return
-    if (hideToTray(mainWindow)) event.preventDefault()
-  })
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  currentMainWindow.on('close', (event) => handleMainWindowClose(currentMainWindow, event))
+  currentMainWindow.on('closed', () => {
+    if (mainWindow === currentMainWindow) mainWindow = null
   })
 
   const devUrl = process.env.VITE_DEV_SERVER_URL
   if (devUrl) {
-    mainWindow.loadURL(devUrl)
+    currentMainWindow.loadURL(devUrl)
   } else {
-    mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+    currentMainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
   }
 
-  return mainWindow
+  return currentMainWindow
 }
 
 function createMiniWindow() {
