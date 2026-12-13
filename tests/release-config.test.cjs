@@ -6,6 +6,12 @@ const { test } = require('node:test')
 const packageConfig = require('../package.json')
 const { verifyUpdateMetadata } = require('../scripts/verify-update-metadata.cjs')
 
+test('publishes the declared MIT license with the desktop package', () => {
+  assert.equal(packageConfig.license, 'MIT')
+  assert.equal(fs.existsSync(path.join(__dirname, '../LICENSE')), true)
+  assert.ok(packageConfig.build.files.includes('LICENSE'))
+})
+
 test('Windows installer artifact name is safe and matches the update URL', () => {
   const pattern = packageConfig.build.win.artifactName
   const installerName = pattern

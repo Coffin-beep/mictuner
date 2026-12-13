@@ -5,3 +5,5 @@ release/
 Thumbs.db
 *.log
 .env*
+/playwright-report/
+/test-results/
