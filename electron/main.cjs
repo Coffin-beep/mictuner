@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell, screen } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
@@ -7,8 +7,11 @@ const execFileAsync = promisify(execFile)
 const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio } = require('./discord-audio.cjs')
 const { formatUpdaterError } = require('./updater-errors.cjs')
 const { configureUpdaterFeed } = require('./updater-config.cjs')
+const { EMPTY_MINI_OVERLAY_STATE, isMiniOverlayCommand, normalizeMiniOverlayState } = require('./mini-mode.cjs')
 
 let mainWindow
+let miniWindow
+let miniOverlayState = normalizeMiniOverlayState(EMPTY_MINI_OVERLAY_STATE)
 let tray
 let isQuitting = false
 let updateStartupTimer
@@ -266,6 +269,7 @@ function hideToTray(window = mainWindow) {
       tray.setToolTip('MicTune — настройка микрофона')
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Открыть MicTune', click: showMainWindow },
+        { label: 'Мини-режим поверх игры', click: showMiniMode },
         {
           label: 'Свернуть в трей',
           click: () => {
@@ -343,6 +347,90 @@ function createWindow() {
   return mainWindow
 }
 
+function createMiniWindow() {
+  if (miniWindow && !miniWindow.isDestroyed()) {
+    miniWindow.showInactive()
+    miniWindow.setAlwaysOnTop(true, 'floating')
+    return miniWindow
+  }
+
+  const width = 360
+  const height = 158
+  const margin = 18
+  const { x: workX, y: workY, width: workWidth } = screen.getPrimaryDisplay().workArea
+  const x = Math.max(workX, workX + workWidth - width - margin)
+  const y = workY + margin
+  miniWindow = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    show: false,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#171a15',
+    title: 'MicTune — Мини-режим',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  })
+
+  const currentMiniWindow = miniWindow
+  currentMiniWindow.setAlwaysOnTop(true, 'floating')
+  if (process.platform === 'darwin') {
+    currentMiniWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  }
+  currentMiniWindow.once('ready-to-show', () => {
+    if (isQuitting || currentMiniWindow.isDestroyed()) return
+    currentMiniWindow.setAlwaysOnTop(true, 'floating')
+    currentMiniWindow.showInactive()
+  })
+  currentMiniWindow.webContents.once('did-finish-load', () => {
+    if (!currentMiniWindow.isDestroyed()) {
+      currentMiniWindow.webContents.send('mictuner:mini:state:changed', miniOverlayState)
+    }
+  })
+  currentMiniWindow.on('closed', () => {
+    if (miniWindow === currentMiniWindow) miniWindow = null
+    if (!isQuitting) showMainWindow()
+  })
+
+  const devUrl = process.env.VITE_DEV_SERVER_URL
+  if (devUrl) {
+    const miniUrl = new URL(devUrl)
+    miniUrl.searchParams.set('mini', '1')
+    currentMiniWindow.loadURL(miniUrl.toString())
+  } else {
+    currentMiniWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), { query: { mini: '1' } })
+  }
+
+  return currentMiniWindow
+}
+
+function showMiniMode() {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow()
+  const window = createMiniWindow()
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!hideToTray(mainWindow)) mainWindow.hide()
+  }
+  return window
+}
+
+function restoreMainWindowFromMiniMode() {
+  if (miniWindow && !miniWindow.isDestroyed()) miniWindow.close()
+  showMainWindow()
+}
+
 app.whenReady().then(() => {
   app.setAppUserModelId('studio.mictuner.desktop')
   nativeTheme.themeSource = 'dark'
@@ -379,6 +467,38 @@ app.whenReady().then(() => {
     return shell.openExternal(BLACKHOLE_WEBSITE_URL)
   })
   ipcMain.handle('mictuner:discord:setup-audio', () => setupLinuxDiscordAudio())
+  ipcMain.handle('mictuner:mini:open', (event) => {
+    if (event.sender !== mainWindow?.webContents) return false
+    showMiniMode()
+    return true
+  })
+  ipcMain.handle('mictuner:mini:restore-main', (event) => {
+    if (event.sender !== miniWindow?.webContents) return false
+    restoreMainWindowFromMiniMode()
+    return true
+  })
+  ipcMain.handle('mictuner:mini:close', (event) => {
+    if (event.sender !== miniWindow?.webContents) return false
+    restoreMainWindowFromMiniMode()
+    return true
+  })
+  ipcMain.handle('mictuner:mini:state:get', (event) => {
+    if (event.sender !== miniWindow?.webContents) return EMPTY_MINI_OVERLAY_STATE
+    return { ...miniOverlayState }
+  })
+  ipcMain.on('mictuner:mini:state:publish', (event, state) => {
+    if (event.sender !== mainWindow?.webContents) return
+    miniOverlayState = normalizeMiniOverlayState(state)
+    if (miniWindow && !miniWindow.isDestroyed()) {
+      miniWindow.webContents.send('mictuner:mini:state:changed', miniOverlayState)
+    }
+  })
+  ipcMain.on('mictuner:mini:command', (event, command) => {
+    if (event.sender !== miniWindow?.webContents || !isMiniOverlayCommand(command)) return
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('mictuner:mini:command:deliver', command)
+    }
+  })
 
   ipcMain.on('mictuner:window', (event, action) => {
     const window = BrowserWindow.fromWebContents(event.sender)

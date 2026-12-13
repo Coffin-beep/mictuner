@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_VOICE_SETTINGS,
   EMPTY_METER,
+  VOICE_EFFECT_MODES,
   type AudioInputDevice,
   type AudioMeterSnapshot,
   type AudioOutputDevice,
@@ -15,6 +16,7 @@ import {
 } from './audio'
 import { normalizeVoiceSettings } from './audio/voice-settings'
 import { normalizeMonitorVolume } from './audio/monitor-routing.mjs'
+import { cycleVoiceEffectMode } from './mini-mode.mjs'
 import { readSavedVoicePresets, type SavedVoicePreset } from './voice-presets'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
@@ -38,7 +40,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.8.4',
+      currentVersion: window.mictuner?.version ?? '1.8.5',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -139,6 +141,8 @@ export default function App() {
   const [settings, setSettings] = useState<ProcessingSettings>(readSettings)
   const [captureSettings, setCaptureSettings] = useState<CaptureSettings>(readCaptureSettings)
   const [voiceSettings, setVoiceSettings] = useState<VoiceSettings>(readVoiceSettings)
+  const voiceSettingsRef = useRef(voiceSettings)
+  voiceSettingsRef.current = voiceSettings
   const settingsRef = useRef(settings)
   const [history, setHistory] = useState<SettingsHistory>({ past: [], future: [] })
   const historyRef = useRef(history)
@@ -159,6 +163,9 @@ export default function App() {
   const [connecting, setConnecting] = useState(false)
   const [monitoring, setMonitoring] = useState(false)
   const [monitorVolume, setMonitorVolume] = useState(readMonitorVolume)
+  const [muted, setMuted] = useState(false)
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   const [processingBypassed, setProcessingBypassed] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordingSeconds, setRecordingSeconds] = useState(0)
@@ -278,6 +285,18 @@ export default function App() {
   }, [engine, monitorVolume])
 
   useEffect(() => {
+    window.mictuner?.publishMiniState({
+      connected,
+      muted,
+      mode: voiceSettings.mode,
+      inputDb: snapshot.inputDb,
+      peakDb: snapshot.peakDb,
+      outputDb: snapshot.outputDb,
+      activeDeviceName,
+    })
+  }, [activeDeviceName, connected, muted, snapshot.inputDb, snapshot.outputDb, snapshot.peakDb, voiceSettings.mode])
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark'
     try { localStorage.setItem('mictuner.theme', theme) } catch { /* Theme still applies for this session. */ }
@@ -323,12 +342,26 @@ export default function App() {
   }, [connected, snapshot.peakDb, showToast, updateOneSetting])
 
   const updateVoiceSettings = useCallback((next: VoiceSettings) => {
+    voiceSettingsRef.current = next
     setVoiceSettings(next)
     engine.setVoiceSettings(next)
   }, [engine])
 
+  const setMutedState = useCallback((enabled: boolean) => {
+    mutedRef.current = enabled
+    setMuted(enabled)
+    engine.setMuted(enabled)
+  }, [engine])
+
+  const cycleMiniEffect = useCallback((direction: -1 | 1) => {
+    const current = voiceSettingsRef.current
+    const mode = cycleVoiceEffectMode(current.mode, direction, VOICE_EFFECT_MODES)
+    updateVoiceSettings({ ...current, mode })
+  }, [updateVoiceSettings])
+
   const updateVoiceSetting = useCallback(<K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]) => {
     const next = { ...voiceSettings, [key]: value }
+    voiceSettingsRef.current = next
     setVoiceSettings(next)
     engine.setVoiceSettings(next)
   }, [engine, voiceSettings])
@@ -661,6 +694,18 @@ export default function App() {
     setProcessingBypassed(enabled)
     engine.setBypass(enabled)
   }, [engine])
+
+  useEffect(() => {
+    const bridge = window.mictuner
+    if (!bridge) return
+    return bridge.onMiniCommand((command) => {
+      if (command.type === 'toggle-mute') {
+        if (engine.isConnected) setMutedState(!mutedRef.current)
+      } else if (command.type === 'cycle-effect') {
+        cycleMiniEffect(command.direction)
+      }
+    })
+  }, [cycleMiniEffect, engine, setMutedState])
 
   const toggleRecording = useCallback(async () => {
     if (!connected) {
