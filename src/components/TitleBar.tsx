@@ -9,10 +9,10 @@ export default function TitleBar() {
         <span className="brand-mark"><AudioLines size={17} strokeWidth={1.8} /></span>
         <span className="brand-word">MicTune</span>
       </div>
-      <div className="titlebar-center">Студия микрофона <span>·</span> {window.mictuner?.version ?? '1.8.5'}</div>
+      <div className="titlebar-center">Студия микрофона <span>·</span> {window.mictuner?.version ?? '1.8.6'}</div>
       <div className="window-controls">
         {window.mictuner && <button className="window-control" onClick={() => void window.mictuner?.openMiniMode()} aria-label="Перейти в мини-режим" title="Мини-режим поверх игры"><PictureInPicture2 size={14} /></button>}
-        <button className="window-control" onClick={() => action('minimize')} aria-label="Свернуть MicTune в системный трей" title="Свернуть в трей"><Minus size={14} /></button>
+        <button className="window-control" onClick={() => action('minimize')} aria-label="Свернуть MicTune" title="Свернуть"><Minus size={14} /></button>
         <button className="window-control" onClick={() => action('maximize')} aria-label="Развернуть окно"><Square size={12} /></button>
         <button className="window-control window-control-close" onClick={() => action('close')} aria-label="Закрыть окно"><X size={15} /></button>
       </div>
