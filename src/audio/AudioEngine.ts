@@ -48,6 +48,8 @@ export class AudioEngine {
   private bypassEnabled = false
   private outputGain: GainNode | null = null
   private masterLimiter: DynamicsCompressorNode | null = null
+  private muteGain: GainNode | null = null
+  private muted = false
   private outputRouteGain: GainNode | null = null
   private monitorGain: GainNode | null = null
   private monitorDestination: MediaStreamAudioDestinationNode | null = null
@@ -77,6 +79,10 @@ export class AudioEngine {
 
   get isRecording() {
     return this.recorder?.state === 'recording'
+  }
+
+  get isMuted() {
+    return this.muted
   }
 
   get snapshot() {
@@ -217,6 +223,7 @@ export class AudioEngine {
       const bypassPathGain = context.createGain()
       const outputGain = context.createGain()
       const masterLimiter = context.createDynamicsCompressor()
+      const muteGain = context.createGain()
       const outputRouteGain = context.createGain()
       const outputAnalyser = context.createAnalyser()
       const monitorGain = context.createGain()
@@ -228,6 +235,7 @@ export class AudioEngine {
       monitorAudioElement.volume = 1
       monitorAudioElement.srcObject = monitorDestination.stream
       monitorGain.gain.value = 0
+      muteGain.gain.value = this.muted ? 0 : 1
       outputRouteGain.gain.value = 0
       processedPathGain.gain.value = this.bypassEnabled ? 0 : 1
       bypassPathGain.gain.value = this.bypassEnabled ? 1 : 0
@@ -269,13 +277,14 @@ export class AudioEngine {
       bypassPathGain.connect(outputGain)
       outputGain.connect(masterLimiter)
       masterLimiter.connect(outputAnalyser)
+      masterLimiter.connect(muteGain)
       // Keep the target-app route opt-in; mirror the same limited mix through a
       // separate media element so headphone selection does not redirect output.
-      masterLimiter.connect(outputRouteGain)
+      muteGain.connect(outputRouteGain)
       outputRouteGain.connect(context.destination)
-      masterLimiter.connect(monitorGain)
+      muteGain.connect(monitorGain)
       monitorGain.connect(monitorDestination)
-      masterLimiter.connect(recordDestination)
+      muteGain.connect(recordDestination)
 
       this.source = source
       this.inputGain = inputGain
@@ -293,6 +302,7 @@ export class AudioEngine {
       this.bypassPathGain = bypassPathGain
       this.outputGain = outputGain
       this.masterLimiter = masterLimiter
+      this.muteGain = muteGain
       this.outputRouteGain = outputRouteGain
       this.monitorGain = monitorGain
       this.monitorDestination = monitorDestination
@@ -352,6 +362,15 @@ export class AudioEngine {
     this.bypassPathGain.gain.cancelScheduledValues(now)
     this.processedPathGain.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.018)
     this.bypassPathGain.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.018)
+  }
+
+  setMuted(enabled: boolean) {
+    this.muted = enabled
+    if (!this.context || !this.muteGain) return
+
+    const now = this.context.currentTime
+    this.muteGain.gain.cancelScheduledValues(now)
+    this.muteGain.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.012)
   }
 
   // The monitoring control is the explicit master switch for both output paths.
@@ -470,6 +489,7 @@ export class AudioEngine {
     this.bypassPathGain = null
     this.outputGain = null
     this.masterLimiter = null
+    this.muteGain = null
     this.outputRouteGain = null
     this.monitorGain = null
     this.latestSnapshot = EMPTY_METER

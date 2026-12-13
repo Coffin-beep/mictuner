@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import type { AppStatusSnapshot } from './update/types'
+import type { MiniOverlayCommand, MiniOverlayState } from './mini-overlay-state'
 
 declare global {
   interface Window {
@@ -8,6 +9,14 @@ declare global {
       platform: string
       version: string
       windowAction: (action: 'minimize' | 'maximize' | 'close') => void
+      openMiniMode: () => Promise<boolean>
+      restoreMainWindow: () => Promise<boolean>
+      closeMiniMode: () => Promise<boolean>
+      getMiniState: () => Promise<MiniOverlayState>
+      publishMiniState: (state: MiniOverlayState) => void
+      sendMiniCommand: (command: MiniOverlayCommand) => void
+      onMiniState: (callback: (state: MiniOverlayState) => void) => () => void
+      onMiniCommand: (callback: (command: MiniOverlayCommand) => void) => () => void
       getAppStatus: () => Promise<AppStatusSnapshot>
       refreshAppStatus: () => Promise<AppStatusSnapshot>
       openReleases: () => Promise<void>
