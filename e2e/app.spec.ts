@@ -9,11 +9,12 @@ test('a live microphone can switch from the clean path to a lazy voice effect', 
 
   await page.getByRole('button', { name: 'Голоса' }).click()
   await expect(page.getByRole('heading', { name: 'Библиотека голосов' })).toBeVisible()
-  const robotEffect = page.getByRole('button', { name: /Робот/ })
+  const voiceModes = page.getByRole('group', { name: 'Режим голосового эффекта' })
+  const robotEffect = voiceModes.locator('button.voice-card-select').filter({ hasText: 'Робот' })
   await robotEffect.click()
   await expect(robotEffect).toHaveAttribute('aria-pressed', 'true')
 
-  const cleanEffect = page.getByRole('button', { name: /Чистый/ })
+  const cleanEffect = voiceModes.locator('button.voice-card-select').filter({ hasText: 'Чистый' })
   await cleanEffect.click()
   await expect(cleanEffect).toHaveAttribute('aria-pressed', 'true')
 

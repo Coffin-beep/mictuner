@@ -435,7 +435,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Виртуальный выход — выше</strong><span>Windows: отдельный виртуальный микрофон появится после выпуска подписанного драйвера MicTune; сторонние драйверы не требуются. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
+            <div><strong>Виртуальный выход — выше</strong><span>Windows: установите VB-CABLE, выберите CABLE Input как выход MicTune и CABLE Output как микрофон приложения. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

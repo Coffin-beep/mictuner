@@ -1,32 +1,30 @@
-const compactDeviceName = (value = '') => String(value).toLowerCase().replace(/[^a-z0-9]/g, '')
+const compactDeviceName = (label = '') => String(label).toLowerCase().replace(/[^a-z0-9]/g, '')
 
-const isMicTuneVirtualEndpoint = (label) => {
+export const isMicTuneDiscordRouteOutputDevice = (label) =>
+  compactDeviceName(label).includes('mictunediscord')
+
+export const isVbCablePlaybackEndpoint = (label) => {
   const name = compactDeviceName(label)
-  return name.includes('mictune') && name.includes('virtual')
+  return name.includes('vbaudio') && name.includes('cableinput')
 }
 
-export const isMicTuneVirtualOutputDevice = (label) => {
+export const isVbCableCaptureEndpoint = (label) => {
   const name = compactDeviceName(label)
-  return (isMicTuneVirtualEndpoint(label) && /virtual(output|speaker|render)/.test(name))
-    || name.includes('mictunediscord')
+  return name.includes('vbaudio') && name.includes('cableoutput')
 }
 
-export const isMicTuneVirtualInputDevice = (label) => {
-  const name = compactDeviceName(label)
-  return isMicTuneVirtualEndpoint(label) && /virtual(microphone|mic|input|capture)/.test(name)
-}
+export const isApplicationRouteOutputDevice = (label) =>
+  isMicTuneDiscordRouteOutputDevice(label) || isVbCablePlaybackEndpoint(label)
 
-// Windows exposes MicTune's virtual route as a render endpoint for the app
-// and a capture endpoint for Discord, OBS, games, and other target apps.
-export function findWindowsMicTuneEndpoints(inputDevices = [], outputDevices = []) {
+export function findWindowsVbCableEndpoints(inputDevices = [], outputDevices = []) {
   return {
-    targetAppInput: inputDevices.find((device) => isMicTuneVirtualInputDevice(device.label)) ?? null,
-    micTuneOutput: outputDevices.find((device) => isMicTuneVirtualOutputDevice(device.label)) ?? null,
+    inputForTargetApp: inputDevices.find((device) => isVbCableCaptureEndpoint(device.label)) ?? null,
+    outputForMicTune: outputDevices.find((device) => isVbCablePlaybackEndpoint(device.label)) ?? null,
   }
 }
 
-export function getWindowsMicTuneRouteState(inputDevices = [], outputDevices = [], selectedOutputDeviceId = '') {
-  const endpoints = findWindowsMicTuneEndpoints(inputDevices, outputDevices)
-  if (!endpoints.targetAppInput || !endpoints.micTuneOutput) return 'driver-missing'
-  return endpoints.micTuneOutput.deviceId === selectedOutputDeviceId ? 'ready' : 'select-output'
+export function getWindowsVbCableRouteState(inputDevices = [], outputDevices = [], selectedOutputDeviceId = '') {
+  const endpoints = findWindowsVbCableEndpoints(inputDevices, outputDevices)
+  if (!endpoints.inputForTargetApp || !endpoints.outputForMicTune) return 'cable-missing'
+  return endpoints.outputForMicTune.deviceId === selectedOutputDeviceId ? 'ready' : 'select-output'
 }
