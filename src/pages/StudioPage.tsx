@@ -20,7 +20,12 @@ import {
 } from 'lucide-react'
 import type { AudioInputDevice, AudioMeterSnapshot, AudioOutputDevice, ProcessingSettings } from '../audio/types'
 import { DEFAULT_SETTINGS } from '../audio/types'
-import { findWindowsMicTuneEndpoints, isMicTuneVirtualOutputDevice } from '../audio/device-routing.mjs'
+import {
+  findWindowsVbCableEndpoints,
+  isApplicationRouteOutputDevice,
+  isVbCableCaptureEndpoint,
+  isVbCablePlaybackEndpoint,
+} from '../audio/device-routing.mjs'
 import { formatDb, LevelMeter, RangeControl, Toggle, WaveformCanvas } from '../components/Controls'
 import Dropdown, { type DropdownOption } from '../components/Dropdown'
 import type { Profile } from '../profiles'
@@ -110,33 +115,36 @@ export default function StudioPage({
   const [showMonitoringHint, setShowMonitoringHint] = useState(false)
   const levelText = connected ? formatDb(snapshot.inputDb) : '−∞ dB'
   const outputLevelText = connected ? formatDb(snapshot.outputDb).replace(' dB', ' dBFS') : '−∞ dBFS'
-  const windowsMicTuneEndpoints = findWindowsMicTuneEndpoints(devices, outputDevices)
-  const selectedOutputLabel = outputDevices.find((device) => device.deviceId === selectedOutputDeviceId)?.label ?? ''
-  const isMicTuneOutputSelected = Boolean(
-    windowsMicTuneEndpoints.targetAppInput
-    && windowsMicTuneEndpoints.micTuneOutput?.deviceId === selectedOutputDeviceId,
-  )
   const isWindows = window.mictuner?.platform === 'win32'
+  const windowsVbCableEndpoints = findWindowsVbCableEndpoints(devices, outputDevices)
+  const selectedOutputLabel = outputDevices.find((device) => device.deviceId === selectedOutputDeviceId)?.label ?? ''
+  const isVbCableRouteSelected = Boolean(
+    isWindows
+    && windowsVbCableEndpoints.inputForTargetApp
+    && windowsVbCableEndpoints.outputForMicTune?.deviceId === selectedOutputDeviceId,
+  )
   const outputOptions: DropdownOption[] = [
     { value: '', label: 'Системный выход', description: 'Системное устройство вывода' },
     ...outputDevices.map((device) => ({
       value: device.deviceId,
       label: device.label,
-      description: isMicTuneVirtualOutputDevice(device.label)
-        ? 'Виртуальный выход MicTune для целевого приложения'
+      description: isVbCablePlaybackEndpoint(device.label)
+        ? 'VB-CABLE CABLE Input для целевого приложения'
         : 'Куда MicTune отправляет обработанный сигнал',
     })),
   ]
   const monitorOptions: DropdownOption[] = [
     { value: '', label: 'Системный выход', description: 'Наушники, выбранные в системе' },
     ...outputDevices
-      .filter((device) => !isMicTuneVirtualOutputDevice(device.label) || device.deviceId === selectedMonitorDeviceId)
+      .filter((device) => !isApplicationRouteOutputDevice(device.label) || device.deviceId === selectedMonitorDeviceId)
       .map((device) => {
-        const isAppRoute = isMicTuneVirtualOutputDevice(device.label)
+        const isAppRoute = isApplicationRouteOutputDevice(device.label)
         return {
           value: device.deviceId,
           label: device.label,
-          description: isAppRoute ? 'Маршрут MicTune для приложения, не для мониторинга' : 'Отдельное устройство для наушников',
+          description: isAppRoute
+            ? isVbCablePlaybackEndpoint(device.label) ? 'VB-CABLE для приложения, не для прослушивания' : 'MicTune-Discord для приложения, не для прослушивания'
+            : 'Отдельное устройство для наушников',
           disabled: isAppRoute,
         }
       }),
@@ -204,7 +212,7 @@ export default function StudioPage({
               onChange={onSelectDevice}
               options={[
                 { value: '', label: 'Системный микрофон', description: 'Устройство ввода по умолчанию' },
-                ...devices.filter((device) => device.deviceId).map((device): DropdownOption => ({
+                ...devices.filter((device) => device.deviceId && !isVbCableCaptureEndpoint(device.label)).map((device): DropdownOption => ({
                   value: device.deviceId,
                   label: device.label,
                   description: 'Доступное устройство ввода',
@@ -242,7 +250,7 @@ export default function StudioPage({
             <LevelMeter db={snapshot.peakDb} active={connected} />
           </div>
           <div className="output-level-readout"><span>{processingBypassed ? 'Без эффектов' : 'После эффектов'}</span><strong>{outputLevelText}</strong></div>
-          <div className={`studio-output-routing ${isMicTuneOutputSelected ? 'is-driver-selected' : ''}`}>
+          <div className={`studio-output-routing ${isVbCableRouteSelected ? 'is-route-selected' : ''}`}>
             <div className="studio-output-routing-heading">
               <span className="studio-output-routing-icon"><Volume2 size={14} /></span>
               <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'} · {monitoring ? 'вывод включён' : 'вывод выключен'}</small></div>
@@ -255,16 +263,16 @@ export default function StudioPage({
               options={outputOptions}
             />
             {isWindows && (
-              <div className="studio-driver-tip">
-                {windowsMicTuneEndpoints.micTuneOutput && windowsMicTuneEndpoints.targetAppInput ? (
-                  <span>{isMicTuneOutputSelected
-                    ? `В целевом приложении выберите ${windowsMicTuneEndpoints.targetAppInput.label}.`
-                    : 'MicTune Virtual Audio готов — выберите его как выход.'}</span>
+              <div className="studio-windows-route-tip">
+                {windowsVbCableEndpoints.outputForMicTune && windowsVbCableEndpoints.inputForTargetApp ? (
+                  <span>{isVbCableRouteSelected
+                    ? `В целевом приложении выберите ${windowsVbCableEndpoints.inputForTargetApp.label}.`
+                    : 'Выберите CABLE Input (VB-Audio Virtual Cable) как выход MicTune.'}</span>
                 ) : (
-                  <span>Выделенный виртуальный выход MicTune появится после установки подписанного драйвера MicTune.</span>
+                  <span>Установите VB-CABLE, затем нажмите «Обновить устройства». Выберите CABLE Input в MicTune и CABLE Output в целевом приложении.</span>
                 )}
-                {!isMicTuneOutputSelected && windowsMicTuneEndpoints.micTuneOutput && (
-                  <button type="button" onClick={() => onSelectOutputDevice(windowsMicTuneEndpoints.micTuneOutput!.deviceId)}>Выбрать MicTune<ArrowRight size={12} /></button>
+                {!isVbCableRouteSelected && windowsVbCableEndpoints.outputForMicTune && (
+                  <button type="button" onClick={() => onSelectOutputDevice(windowsVbCableEndpoints.outputForMicTune!.deviceId)}>Выбрать CABLE Input<ArrowRight size={12} /></button>
                 )}
               </div>
             )}

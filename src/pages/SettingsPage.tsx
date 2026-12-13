@@ -429,13 +429,13 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.3'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.4'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
           <div className="settings-note info-note">
             <span className="note-icon"><Info size={15} /></span>
-            <div><strong>Виртуальный выход — выше</strong><span>Windows: отдельный виртуальный микрофон появится после выпуска подписанного драйвера MicTune; сторонние драйверы не требуются. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
+            <div><strong>Виртуальный выход — выше</strong><span>Windows: установите VB-CABLE, выберите CABLE Input как выход MicTune и CABLE Output как микрофон приложения. Linux: маршрут создаётся через PipeWire. Для macOS нужен Loopback-вход.</span></div>
           </div>
         </section>
       </div>

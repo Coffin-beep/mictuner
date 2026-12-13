@@ -1200,7 +1200,7 @@ h1 { font-size: clamp(25px, 2.3vw, 31px); font-weight: 600; letter-spacing: -0.0
 .auto-level-button:hover:not(:disabled) { border-color: rgba(var(--accent-rgb), 0.3); background: var(--accent-soft); }
 .auto-level-button:disabled { opacity: 0.42; cursor: not-allowed; }
 .studio-output-routing { display: grid; gap: 8px; padding: 10px; margin: 11px 0 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--control-bg); }
-.studio-output-routing.is-driver-selected { border-color: rgba(var(--positive-rgb), 0.3); }
+.studio-output-routing.is-route-selected { border-color: rgba(var(--positive-rgb), 0.3); }
 .studio-output-routing-heading { min-width: 0; display: flex; align-items: center; gap: 8px; }
 .studio-output-routing-icon { width: 25px; height: 25px; flex: 0 0 auto; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; color: var(--accent); background: var(--accent-surface); }
 .studio-output-routing-heading > div { min-width: 0; display: grid; gap: 2px; }
@@ -1209,9 +1209,9 @@ h1 { font-size: clamp(25px, 2.3vw, 31px); font-weight: 600; letter-spacing: -0.0
 .studio-output-select { height: 34px; }
 .studio-output-select .dropdown-trigger { padding: 0 9px; font-size: 10px; }
 .studio-output-select .dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.studio-driver-tip { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; line-height: 13px; }
-.studio-driver-tip button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 9px; cursor: pointer; }
-.studio-driver-tip button:hover { color: var(--accent-light); }
+.studio-windows-route-tip { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; line-height: 13px; }
+.studio-windows-route-tip button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 9px; cursor: pointer; }
+.studio-windows-route-tip button:hover { color: var(--accent-light); }
 .discord-route-select-link { flex: 0 0 auto; padding: 0; border: 0; color: var(--accent); background: transparent; font-size: 10px; cursor: pointer; }
 .discord-route-select-link:hover { text-decoration: underline; }
 
