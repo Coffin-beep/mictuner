@@ -3,11 +3,14 @@ import {
   Activity,
   ArrowRight,
   AudioLines,
+  Bird,
   Bot,
   Check,
+  Ghost,
   Clock3,
   Headphones,
   Heart,
+  Laugh,
   Megaphone,
   Mic2,
   Phone,
@@ -70,6 +73,18 @@ const voiceModes: VoiceModeInfo[] = [
   {
     id: 'chipmunk', title: 'Выше', description: 'Повышенный тон с сохранением разборчивости', detail: 'PITCH +', icon: Sparkles,
     settings: { mode: 'chipmunk', mix: 78, pitchSemitones: 5 },
+  },
+  {
+    id: 'cartoon', title: 'Мультяшка', description: 'Прыгучий высокий тембр с пружинной подачей и коротким эхом', detail: 'BOING', icon: Laugh,
+    settings: { mode: 'cartoon', mix: 88, pitchSemitones: 7, robotDrive: 38 },
+  },
+  {
+    id: 'duck', title: 'Утка', description: 'Носовой тембр с кваканьем и быстрой плавающей высотой', detail: 'QUACK', icon: Bird,
+    settings: { mode: 'duck', mix: 90, pitchSemitones: 4, robotDrive: 56 },
+  },
+  {
+    id: 'goblin', title: 'Гоблин', description: 'Низкий рычащий голос с хриплой сатурацией', detail: 'GOBLIN', icon: Ghost,
+    settings: { mode: 'goblin', mix: 90, pitchSemitones: -7, robotDrive: 58 },
   },
   {
     id: 'anime', title: 'Аниме-гёрл', description: 'Живая обработка микрофона: высокий женственный тембр с поднятыми формантами и звонкой подачей', detail: 'ANIME GIRL', icon: Sparkles,
@@ -257,7 +272,7 @@ export default function VoicePage({
 
       <section className="voice-library-section" aria-labelledby="voice-library-title">
         <div className="voice-section-heading">
-          <div><h2 id="voice-library-title">Библиотека голосов</h2><p>{voiceModes.length} готовых эффектов · выберите карточку, чтобы применить</p></div>
+          <div><h2 id="voice-library-title">Библиотека голосов</h2><p>{voiceModes.length} готовых режимов · выберите карточку, чтобы применить</p></div>
           <div className="voice-library-tools">
             <button type="button" className={`voice-filter-button ${!favoritesOnly ? 'is-active' : ''}`} onClick={() => setFavoritesOnly(false)} aria-pressed={!favoritesOnly}>
               Все <span>{voiceModes.length}</span>
@@ -378,16 +393,25 @@ export default function VoicePage({
           {(settings.mode === 'tank' || settings.mode === 'trench') && (
             <RangeControl label="Громкость окружения" value={settings.sceneLevel} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('sceneLevel', value)} />
           )}
-          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'anime' || settings.mode === 'crying' || settings.mode === 'alien') && (
+          {(settings.mode === 'deep' || settings.mode === 'chipmunk' || settings.mode === 'cartoon' || settings.mode === 'duck' || settings.mode === 'goblin' || settings.mode === 'anime' || settings.mode === 'crying' || settings.mode === 'alien') && (
             <RangeControl
               label={settings.mode === 'anime' ? 'Высота голоса' : 'Сдвиг тона'}
               value={settings.pitchSemitones}
-              min={settings.mode === 'deep' ? -12 : settings.mode === 'anime' ? 6 : settings.mode === 'crying' ? 0 : 1}
-              max={settings.mode === 'deep' ? -1 : settings.mode === 'anime' ? 12 : settings.mode === 'crying' ? 6 : 12}
+              min={settings.mode === 'deep' || settings.mode === 'goblin' ? -12 : settings.mode === 'anime' ? 6 : settings.mode === 'crying' ? 0 : 1}
+              max={settings.mode === 'deep' ? -1 : settings.mode === 'goblin' ? -2 : settings.mode === 'anime' ? 12 : settings.mode === 'crying' ? 6 : 12}
               step={1}
               format={formatPitch}
               onChange={(value) => onSettingChange('pitchSemitones', value)}
             />
+          )}
+          {settings.mode === 'cartoon' && (
+            <RangeControl label="Прыгучесть" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
+          )}
+          {settings.mode === 'duck' && (
+            <RangeControl label="Кряканье" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
+          )}
+          {settings.mode === 'goblin' && (
+            <RangeControl label="Хриплость" value={settings.robotDrive} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('robotDrive', value)} />
           )}
           {settings.mode === 'anime' && (
             <div className="voice-formant-setting">

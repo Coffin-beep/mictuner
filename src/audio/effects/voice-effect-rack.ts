@@ -1,7 +1,15 @@
 import type { VoiceEffectMode, VoiceSettings } from '../types'
 import { createEchoEffect, createMegaphoneEffect, createRadioEffect, createRobotEffect, createTelephoneEffect } from './basic-effects'
 import { createBarrelEffect, createTankEffect, createTrenchEffect } from './scene-effects'
-import { createAlienEffect, createAnimeEffect, createCryingEffect, createPitchEffect } from './pitch-effects'
+import {
+  createAlienEffect,
+  createAnimeEffect,
+  createCartoonEffect,
+  createCryingEffect,
+  createDuckEffect,
+  createGoblinEffect,
+  createPitchEffect,
+} from './pitch-effects'
 import {
   clamp,
   setTarget,
