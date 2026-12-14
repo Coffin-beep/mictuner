@@ -30,7 +30,7 @@ test('the mini overlay shows live level and sends mute and effect commands', asy
     scope.__miniCommands = commands
     scope.mictuner = {
       platform: 'win32',
-      version: '1.8.7',
+      version: '1.8.8',
       getMiniState: async () => state,
       restoreMainWindow: async () => {
         scope.__restoreMainCount = (scope.__restoreMainCount ?? 0) + 1
