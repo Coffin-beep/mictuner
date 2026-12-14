@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell, screen } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, Menu, Tray, shell, screen } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
