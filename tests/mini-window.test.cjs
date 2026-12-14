@@ -24,6 +24,7 @@ test('normalizes mini overlay state to the supported effect and meter values', (
     outputDb: Number.NEGATIVE_INFINITY,
     activeDeviceName: 'USB Mic',
   })
+  assert.equal(normalizeMiniOverlayState({ mode: 'duck' }).mode, 'duck')
   assert.deepEqual(normalizeMiniOverlayState({ mode: 'invalid', activeDeviceName: 5 }), EMPTY_MINI_OVERLAY_STATE)
 })
 
