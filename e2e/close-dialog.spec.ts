@@ -107,8 +107,12 @@ test('tray creation failure keeps an accessible prompt with an explicit full-exi
     scope.__requestClose?.()
   })
 
-  const dialog = page.getByRole('dialog', { name: 'Не удалось свернуть MicTune' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('alert')).toContainText('Значок приложения не создался')
-  await expect(dialog.getByRole('button', { name: /Закрыть полностью/ })).toBeVisible()
+  const closeDialog = page.getByRole('dialog', { name: 'Что сделать с MicTune?' })
+  await expect(closeDialog).toBeVisible()
+  await closeDialog.getByRole('button', { name: /Свернуть в трей/ }).click()
+
+  const trayErrorDialog = page.getByRole('dialog', { name: 'Не удалось свернуть MicTune' })
+  await expect(trayErrorDialog).toBeVisible()
+  await expect(trayErrorDialog.getByRole('alert')).toContainText('Значок приложения не создался')
+  await expect(trayErrorDialog.getByRole('button', { name: /Закрыть полностью/ })).toBeVisible()
 })
