@@ -20,6 +20,7 @@ import {
   Sparkles,
   Trash2,
   WandSparkles,
+  Volume2,
   Waves,
   X,
 } from 'lucide-react'
@@ -37,7 +38,10 @@ interface VoicePageProps {
   onApplyPreset: (preset: SavedVoicePreset) => void
   onDeletePreset: (id: string) => void
   connected: boolean
+  outputEnabled: boolean
+  onOutputEnabledChange: (enabled: boolean) => void
   monitoring: boolean
+  monitorSharesOutputRoute: boolean
   onMonitoringChange: (enabled: boolean) => void
   snapshot: AudioMeterSnapshot
   processingBypassed: boolean
@@ -157,7 +161,10 @@ export default function VoicePage({
   onApplyPreset,
   onDeletePreset,
   connected,
+  outputEnabled,
+  onOutputEnabledChange,
   monitoring,
+  monitorSharesOutputRoute,
   onMonitoringChange,
   snapshot,
   processingBypassed,
@@ -250,15 +257,30 @@ export default function VoicePage({
           </div>
           <div className="voice-hero-actions">
             {connected ? (
-              <button type="button" className={`button ${monitoring ? 'button-primary' : 'button-secondary'} voice-monitor-button`} onClick={() => onMonitoringChange(!monitoring)}>
-                <Headphones size={15} />{monitoring ? 'Выключить вывод' : 'Вывести и прослушать'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={`button ${outputEnabled ? 'button-primary' : 'button-secondary'} voice-monitor-button`}
+                  onClick={() => onOutputEnabledChange(!outputEnabled)}
+                  aria-pressed={outputEnabled}
+                >
+                  <Volume2 size={15} />{outputEnabled ? 'Вывод звука включён' : 'Включить вывод звука'}
+                </button>
+                <button
+                  type="button"
+                  className={`button ${monitoring ? 'button-primary' : 'button-secondary'} voice-monitor-button`}
+                  onClick={() => onMonitoringChange(!monitoring)}
+                  aria-pressed={monitoring}
+                >
+                  <Headphones size={15} />{monitoring ? 'Прослушивание включено' : 'Включить прослушивание'}
+                </button>
+              </>
             ) : (
               <button type="button" className="button button-primary voice-monitor-button" onClick={onOpenStudio}>
                 <Mic2 size={15} />Подключить микрофон<ArrowRight size={14} />
               </button>
             )}
-            {connected && <span className="voice-monitor-hint">Используйте наушники</span>}
+            {connected && <span className="voice-monitor-hint">{monitorSharesOutputRoute ? 'Устройства совпадают — используется общий аудиопоток' : 'Переключатели работают независимо'}</span>}
           </div>
           {processingBypassed && (
             <div className="voice-bypass-notice"><Waves size={14} />В студии включён обход A/B. Вернитесь к варианту «С эффектами», чтобы услышать голосовой эффект.</div>
@@ -518,10 +540,10 @@ export default function VoicePage({
       <div className="voice-page-footnote">
         <span><Waves size={14} /></span>
         {settings.mode === 'trench' && settings.sceneLevel > 0
-          ? 'При выборе виртуального выхода и включённом «Выводе и прослушивании» голос, эффект рации и звуки сцены «Окоп» идут одним общим сигналом в целевое приложение и на наушники.'
+          ? 'При включённом «Выводе звука» голос, эффект рации и звуки сцены «Окоп» отправляются по выбранному маршруту. «Прослушивание» отдельно включает воспроизведение в наушниках.'
           : settings.mode === 'tank' && settings.sceneLevel > 0
-            ? 'При выборе виртуального выхода и включённом «Выводе и прослушивании» голос и гул двигателя идут одним общим сигналом в целевое приложение и на наушники.'
-            : 'Голос обрабатывается локально. Включите «Вывод и прослушивание», чтобы направить общий сигнал по выбранному маршруту и на отдельные наушники.'}
+            ? 'При включённом «Выводе звука» голос и гул двигателя отправляются по выбранному маршруту. «Прослушивание» отдельно включает воспроизведение в наушниках.'
+            : 'Голос обрабатывается локально. Включите «Вывод звука» для выбранного маршрута и отдельно «Прослушивание» для наушников.'}
         {' '}{window.mictuner?.platform === 'win32' && 'Для Windows выберите CABLE Input (VB-Audio Virtual Cable) как выход MicTune, а CABLE Output — как микрофон целевого приложения.'}
       </div>
 

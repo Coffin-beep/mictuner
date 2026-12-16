@@ -13,10 +13,13 @@ interface SettingsPageProps {
   selectedDeviceId: string
   selectedOutputDeviceId: string
   selectedMonitorDeviceId: string
+  monitorSharesOutputRoute: boolean
   captureSettings: CaptureSettings
   onCaptureSettingChange: <K extends keyof CaptureSettings>(key: K, value: CaptureSettings[K]) => void
   connected: boolean
   connecting: boolean
+  outputEnabled: boolean
+  onOutputEnabledChange: (enabled: boolean) => void
   monitoring: boolean
   monitorVolume: number
   onMonitorVolumeChange: (volume: number) => void
@@ -125,7 +128,7 @@ function repositoryDetails(status: RepositoryStatus) {
   return 'Получаем информацию о последних опубликованных версиях.'
 }
 
-export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, captureSettings, onCaptureSettingChange, connected, connecting, monitoring, monitorVolume, onMonitorVolumeChange, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, hotkeys, onHotkeysChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
+export default function SettingsPage({ devices, outputDevices, selectedDeviceId, selectedOutputDeviceId, selectedMonitorDeviceId, monitorSharesOutputRoute, captureSettings, onCaptureSettingChange, connected, connecting, outputEnabled, onOutputEnabledChange, monitoring, monitorVolume, onMonitorVolumeChange, activeDeviceName, linuxDiscordRoute, theme, onThemeChange, hotkeys, onHotkeysChange, onSelectDevice, onSelectOutputDevice, onSelectMonitorDevice, onRefresh, onConnectMicrophone, onMonitoringChange, onPrepareLinuxRoute, appStatus, statusRefreshing, onRefreshStatus, onOpenReleases, onInstallUpdate, onOpenWindowsSoundSettings, onOpenBlackHoleWebsite }: SettingsPageProps) {
   const [capturingHotkey, setCapturingHotkey] = useState<HotkeyAction | null>(null)
   const [hotkeyFeedback, setHotkeyFeedback] = useState<{ action: HotkeyAction | null; message: string; kind: 'error' | 'success' | 'info' } | null>(null)
   const latestRelease = appStatus.repository.latestRelease
@@ -226,8 +229,11 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
           selectedInputDeviceId={selectedDeviceId}
           selectedOutputDeviceId={selectedOutputDeviceId}
           selectedMonitorDeviceId={selectedMonitorDeviceId}
+          monitorSharesOutputRoute={monitorSharesOutputRoute}
           connected={connected}
           connecting={connecting}
+          outputEnabled={outputEnabled}
+          onOutputEnabledChange={onOutputEnabledChange}
           monitoring={monitoring}
           activeDeviceName={activeDeviceName}
           linuxRoute={linuxDiscordRoute}
@@ -429,7 +435,7 @@ export default function SettingsPage({ devices, outputDevices, selectedDeviceId,
             <div><h2>О приложении</h2><p>MicTune — настольная студия для настройки микрофона</p></div>
           </div>
           <div className="about-table">
-            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.9'}</strong></div>
+            <div><span>Версия</span><strong>{window.mictuner?.version ?? '1.8.10'}</strong></div>
             <div><span>Система</span><strong>{platformName()}</strong></div>
             <div><span>Обработка</span><strong>Web Audio · локально</strong></div>
           </div>
