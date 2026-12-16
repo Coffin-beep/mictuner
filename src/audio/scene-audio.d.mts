@@ -1,5 +1,5 @@
 export type SceneAmbience = 'tank' | 'trench'
-export type TrenchEventKind = 'gunfire' | 'gunshot' | 'explosion'
+export type TrenchEventKind = 'gunfire' | 'volley' | 'explosion'
 
 export interface SceneSamples {
   left: Float32Array
@@ -14,6 +14,8 @@ export interface TrenchEvent {
   gain: number
   pan: number
   playbackRate: number
+  shotCount?: number
+  cadenceSeconds?: number
 }
 
 export interface ShellWhistleSamples {

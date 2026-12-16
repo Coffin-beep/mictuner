@@ -2,6 +2,7 @@
 
 import type { AppStatusSnapshot } from './update/types'
 import type { MiniOverlayCommand, MiniOverlayState } from './mini-overlay-state'
+import type { CloseAction, CloseActionResult } from './window-close-types'
 
 declare global {
   interface Window {
@@ -9,6 +10,8 @@ declare global {
       platform: string
       version: string
       windowAction: (action: 'minimize' | 'maximize' | 'close') => void
+      resolveCloseAction: (action: CloseAction) => Promise<CloseActionResult>
+      onCloseRequest: (callback: () => void) => () => void
       openMiniMode: () => Promise<boolean>
       restoreMainWindow: () => Promise<boolean>
       closeMiniMode: () => Promise<boolean>

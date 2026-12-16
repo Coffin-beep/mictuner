@@ -274,17 +274,30 @@ export class TrenchSoundscape {
     cycleStartTime: number,
   ) {
     const eventTime = cycleStartTime + event.startSeconds
-    if (event.kind === 'gunfire' || event.kind === 'gunshot') {
-      const clip = event.kind === 'gunfire' ? assets.gunfire : assets.gunshot
-      if (!clip) return
+    if (event.kind === 'volley') {
+      if (assets.gunshot) this.scheduleTrenchVolley(context, assets.gunshot, event, eventTime)
+      return
+    }
+
+    if (event.kind === 'gunfire') {
+      if (!assets.gunfire) return
       this.scheduleTrenchClip(
         context,
-        clip,
+        assets.gunfire,
         eventTime,
-        (event.kind === 'gunfire' ? 0.17 : 0.2) * event.gain,
+        0.16 * event.gain,
         event.pan,
-        event.kind === 'gunfire' ? 3_400 : 2_700,
+        3_200,
         event.playbackRate,
+      )
+      this.scheduleTrenchClip(
+        context,
+        assets.gunfire,
+        eventTime + 0.36,
+        0.035 * event.gain,
+        -event.pan * 0.62,
+        1_050,
+        event.playbackRate * 0.97,
       )
       return
     }
@@ -293,14 +306,16 @@ export class TrenchSoundscape {
     if (!profile?.impact) return
 
     if (event.variant === 3) {
+      const whistleStartsLeft = event.pan >= 0
       this.scheduleTrenchClip(
         context,
         assets.whistle,
-        eventTime - assets.whistle.buffer.duration * 0.9,
+        eventTime - assets.whistle.buffer.duration * 0.92,
         0.22 * event.gain,
-        event.pan,
-        4_200,
+        whistleStartsLeft ? -0.82 : 0.82,
+        5_200,
         event.playbackRate,
+        whistleStartsLeft ? 0.82 : -0.82,
       )
     }
 
@@ -345,6 +360,52 @@ export class TrenchSoundscape {
     }
   }
 
+  private scheduleTrenchVolley(
+    context: BaseAudioContext,
+    clip: BufferedAudioClip,
+    event: TrenchEvent,
+    eventTime: number,
+  ) {
+    const shotCount = clamp(event.shotCount ?? 4, 4, 6)
+    const cadenceSeconds = clamp(event.cadenceSeconds ?? 0.22, 0.17, 0.29)
+
+    for (let shot = 0; shot < shotCount; shot += 1) {
+      const shotJitter = shot === 0 ? 0 : (Math.random() - 0.5) * 0.055
+      const progress = shot / Math.max(1, shotCount - 1)
+      const shotPan = clamp(
+        event.pan + (progress - 0.5) * 0.2 + (Math.random() - 0.5) * 0.1,
+        -0.92,
+        0.92,
+      )
+      const shotGain = 0.125 * event.gain * (0.84 + Math.random() * 0.24)
+      const shotPlaybackRate = event.playbackRate * (0.93 + Math.random() * 0.13)
+      const shotLowpass = 2_400 + Math.random() * 1_200
+      const shotTime = eventTime + shot * cadenceSeconds + shotJitter
+
+      this.scheduleTrenchClip(
+        context,
+        clip,
+        shotTime,
+        shotGain,
+        shotPan,
+        shotLowpass,
+        shotPlaybackRate,
+      )
+
+      if (shot === 0 || shot === shotCount - 1) {
+        this.scheduleTrenchClip(
+          context,
+          clip,
+          shotTime + 0.28 + Math.random() * 0.11,
+          shotGain * 0.18,
+          -shotPan * 0.58,
+          850,
+          shotPlaybackRate * 0.96,
+        )
+      }
+    }
+  }
+
   private scheduleTrenchClip(
     context: BaseAudioContext,
     clip: BufferedAudioClip,
@@ -353,19 +414,27 @@ export class TrenchSoundscape {
     pan: number,
     lowpassHz: number,
     playbackRate: number,
+    panEnd?: number,
   ) {
     if (this.level <= 0 || clip.peak < 0.000001 || targetPeak <= 0) return
 
     const startTime = Math.max(requestedStartTime, context.currentTime + 0.005)
     const source = context.createBufferSource()
+    const rate = clamp(playbackRate, 0.8, 1.2)
     source.buffer = clip.buffer
-    source.playbackRate.setValueAtTime(clamp(playbackRate, 0.8, 1.2), startTime)
+    source.playbackRate.setValueAtTime(rate, startTime)
     const lowpass = context.createBiquadFilter()
     lowpass.type = 'lowpass'
     lowpass.frequency.setValueAtTime(clamp(lowpassHz, 200, context.sampleRate * 0.45), startTime)
     lowpass.Q.value = 0.72
     const stereoPanner = context.createStereoPanner()
     stereoPanner.pan.setValueAtTime(clamp(pan, -1, 1), startTime)
+    if (panEnd !== undefined) {
+      stereoPanner.pan.linearRampToValueAtTime(
+        clamp(panEnd, -1, 1),
+        startTime + clip.buffer.duration / rate,
+      )
+    }
     const gain = context.createGain()
     gain.gain.setValueAtTime(Math.min(8, targetPeak / clip.peak), startTime)
 

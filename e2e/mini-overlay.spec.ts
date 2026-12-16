@@ -14,7 +14,7 @@ test('the mini overlay shows live level and sends mute and effect commands', asy
     }
     const listeners = new Set<(nextState: MiniOverlayState) => void>()
     const commands: MiniOverlayCommand[] = []
-    const scope = window as Window & {
+    const scope = window as unknown as {
       mictuner?: {
         platform: string
         version: string
@@ -30,7 +30,7 @@ test('the mini overlay shows live level and sends mute and effect commands', asy
     scope.__miniCommands = commands
     scope.mictuner = {
       platform: 'win32',
-      version: '1.8.8',
+      version: '1.8.9',
       getMiniState: async () => state,
       restoreMainWindow: async () => {
         scope.__restoreMainCount = (scope.__restoreMainCount ?? 0) + 1

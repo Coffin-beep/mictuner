@@ -119,7 +119,7 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'tank', mix: 84, sceneLevel: 55 },
   },
   {
-    id: 'trench', title: 'Окоп', description: 'Полевая рация, близкие и далёкие взрывы, свист снарядов и нерегулярная стрельба', detail: 'FIELD RADIO', icon: Radio,
+    id: 'trench', title: 'Окоп', description: 'Полевая рация, пролёт снаряда по стереополю, неровные очереди и раскаты взрывов', detail: 'FIELD RADIO', icon: Radio,
     settings: { mode: 'trench', mix: 86, radioToneHz: 2_200, sceneLevel: 82 },
   },
 ]
@@ -170,6 +170,14 @@ export default function VoicePage({
   const selectedMode = voiceModes.find((mode) => mode.id === settings.mode) ?? voiceModes[0]
   const SelectedIcon = selectedMode.icon
   const visibleModes = favoritesOnly ? voiceModes.filter((mode) => favorites.includes(mode.id)) : voiceModes
+  const trenchSceneActive = connected && !processingBypassed && settings.sceneLevel > 0
+  const trenchSceneStatus = !connected
+    ? 'Подключите микрофон'
+    : processingBypassed
+      ? 'Эффекты в обходе A/B'
+      : settings.sceneLevel <= 0
+        ? 'Окружение выключено'
+        : 'Сцена активна'
   const visualizerBars = useMemo(() => {
     const waveform = snapshot.waveform
     const count = 32
@@ -269,6 +277,50 @@ export default function VoicePage({
           <span className="voice-visual-caption">{connected ? 'LIVE SIGNAL' : selectedMode.detail}</span>
         </div>
       </section>
+
+      {settings.mode === 'trench' && (
+        <section className={`trench-scene-panel panel ${trenchSceneActive ? 'is-live' : ''}`} aria-label="Сцена «Окоп»">
+          <div className="trench-scene-overview">
+            <div className="trench-scene-copy">
+              <div className="trench-scene-kicker"><span className="trench-scene-live-mark" /> FIELD SCENE <span>·</span> 01</div>
+              <div className="trench-scene-title-row">
+                <h2>Пространственная сцена боя</h2>
+                <span className={`trench-scene-status ${trenchSceneActive ? 'is-live' : ''}`}><i />{trenchSceneStatus}</span>
+              </div>
+              <p>Свист снаряда набирает громкость и проходит через стереополе. Вместо редкого одиночного хлопка — короткие очереди с разным ритмом и дальними отражениями.</p>
+            </div>
+            <div className={`trench-scene-scope ${trenchSceneActive ? 'is-active' : ''}`} aria-hidden="true">
+              <span className="trench-scope-ring trench-scope-ring-outer" />
+              <span className="trench-scope-ring trench-scope-ring-inner" />
+              <span className="trench-scope-sweep" />
+              <span className="trench-scope-blip trench-scope-blip-one" />
+              <span className="trench-scope-blip trench-scope-blip-two" />
+              <span className="trench-scope-center"><Radio size={20} /></span>
+              <div className="trench-scope-spectrum">
+                {Array.from({ length: 28 }, (_, index) => {
+                  const height = 18 + Math.abs(Math.sin(index * 1.73)) * 64
+                  return <i key={index} style={{ '--trench-bar-height': `${height}%`, '--trench-bar-delay': `${index * -49}ms` } as CSSProperties} />
+                })}
+              </div>
+              <span className="trench-scope-caption">STEREO FIELD · {settings.sceneLevel}%</span>
+            </div>
+          </div>
+          <div className="trench-scene-features">
+            <div className="trench-scene-feature">
+              <span className="trench-feature-icon"><Waves size={16} /></span>
+              <span><strong>Пролёт снаряда</strong><small>Нарастающий свист и движение по стерео</small></span>
+            </div>
+            <div className="trench-scene-feature">
+              <span className="trench-feature-icon"><Activity size={16} /></span>
+              <span><strong>Неровные очереди</strong><small>По 4–6 выстрелов с живым интервалом</small></span>
+            </div>
+            <div className="trench-scene-feature">
+              <span className="trench-feature-icon"><Radio size={16} /></span>
+              <span><strong>Дистанция и эхо</strong><small>Ближние удары и глухие дальние раскаты</small></span>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="voice-library-section" aria-labelledby="voice-library-title">
         <div className="voice-section-heading">
