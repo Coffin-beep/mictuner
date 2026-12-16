@@ -4,6 +4,12 @@ contextBridge.exposeInMainWorld('mictuner', {
   platform: process.platform,
   version: ipcRenderer.sendSync('mictuner:version'),
   windowAction: (action) => ipcRenderer.send('mictuner:window', action),
+  resolveCloseAction: (action) => ipcRenderer.invoke('mictuner:close:respond', action),
+  onCloseRequest: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('mictuner:close:request', listener)
+    return () => ipcRenderer.removeListener('mictuner:close:request', listener)
+  },
   openMiniMode: () => ipcRenderer.invoke('mictuner:mini:open'),
   restoreMainWindow: () => ipcRenderer.invoke('mictuner:mini:restore-main'),
   closeMiniMode: () => ipcRenderer.invoke('mictuner:mini:close'),

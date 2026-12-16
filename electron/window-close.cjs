@@ -1,55 +1,69 @@
-const CLOSE_DIALOG_RESPONSE = Object.freeze({
-  TRAY: 0,
-  QUIT: 1,
-  CANCEL: 2,
+const CLOSE_ACTION = Object.freeze({
+  TRAY: 'tray',
+  QUIT: 'quit',
+  CANCEL: 'cancel',
 })
 
-const CLOSE_DIALOG_OPTIONS = Object.freeze({
-  type: 'question',
-  title: 'Закрыть MicTune?',
-  message: 'Что сделать с приложением?',
-  detail: 'При сворачивании в трей MicTune продолжит работать в фоне. Главное окно можно вернуть через значок MicTune.',
-  buttons: Object.freeze(['Свернуть в трей', 'Закрыть полностью', 'Отмена']),
-  defaultId: CLOSE_DIALOG_RESPONSE.CANCEL,
-  cancelId: CLOSE_DIALOG_RESPONSE.CANCEL,
-  noLink: true,
+const CLOSE_ACTION_RESULT = Object.freeze({
+  RESOLVED: 'resolved',
+  TRAY_FAILED: 'tray-failed',
+  IGNORED: 'ignored',
 })
 
-function createMainWindowCloseHandler({ app, dialog, hideToTray, isQuitting, setQuitting, onTrayFailure = () => {}, onError = () => {} }) {
-  let closePromptOpen = false
+const VALID_CLOSE_ACTIONS = new Set(Object.values(CLOSE_ACTION))
 
-  return (window, event) => {
+function createMainWindowCloseController({
+  app,
+  hideToTray,
+  isQuitting,
+  setQuitting,
+  requestChoice,
+  onError = () => {},
+}) {
+  let pendingWindow = null
+
+  function handleClose(window, event) {
     if (isQuitting()) return
 
     event.preventDefault()
-    if (closePromptOpen) return
+    if (pendingWindow) return
 
-    closePromptOpen = true
-    Promise.resolve()
-      .then(() => dialog.showMessageBox(window, {
-        ...CLOSE_DIALOG_OPTIONS,
-        buttons: [...CLOSE_DIALOG_OPTIONS.buttons],
-      }))
-      .then(({ response }) => {
-        if (response === CLOSE_DIALOG_RESPONSE.TRAY) {
-          if (!hideToTray(window)) onTrayFailure(window)
-          return
-        }
-
-        if (response === CLOSE_DIALOG_RESPONSE.QUIT) {
-          setQuitting(true)
-          app.quit()
-        }
-      })
-      .catch((error) => onError(error, window))
-      .finally(() => {
-        closePromptOpen = false
-      })
+    pendingWindow = window
+    try {
+      requestChoice(window)
+    } catch (error) {
+      pendingWindow = null
+      onError(error, window)
+    }
   }
+
+  function resolve(window, action) {
+    if (!VALID_CLOSE_ACTIONS.has(action) || pendingWindow !== window) {
+      return CLOSE_ACTION_RESULT.IGNORED
+    }
+
+    if (action === CLOSE_ACTION.CANCEL) {
+      pendingWindow = null
+      return CLOSE_ACTION_RESULT.RESOLVED
+    }
+
+    if (action === CLOSE_ACTION.TRAY) {
+      if (!hideToTray(window)) return CLOSE_ACTION_RESULT.TRAY_FAILED
+      pendingWindow = null
+      return CLOSE_ACTION_RESULT.RESOLVED
+    }
+
+    pendingWindow = null
+    setQuitting(true)
+    app.quit()
+    return CLOSE_ACTION_RESULT.RESOLVED
+  }
+
+  return { handleClose, resolve }
 }
 
 module.exports = {
-  CLOSE_DIALOG_OPTIONS,
-  CLOSE_DIALOG_RESPONSE,
-  createMainWindowCloseHandler,
+  CLOSE_ACTION,
+  CLOSE_ACTION_RESULT,
+  createMainWindowCloseController,
 }

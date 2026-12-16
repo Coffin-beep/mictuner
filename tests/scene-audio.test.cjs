@@ -17,6 +17,12 @@ function peakOf(samples) {
   return peak
 }
 
+function rmsOf(samples, start, end) {
+  let sum = 0
+  for (let index = start; index < end; index += 1) sum += (samples[index] ?? 0) ** 2
+  return Math.sqrt(sum / Math.max(1, end - start))
+}
+
 test('tank ambience is a bounded stereo engine loop', async () => {
   const { createSceneSamples } = await sceneAudio
   const samples = createSceneSamples(8_000, 'tank', seededRandom(10))
@@ -51,16 +57,21 @@ test('trench ambience provides a bounded stereo wind bed for bundled events', as
   assert.notDeepEqual(samples.left, samples.right)
 })
 
-test('trench battle schedules reshuffle five varied explosions every 40-second loop', async () => {
+test('trench battle reshuffles explosions and uneven volleys every 40-second loop', async () => {
   const { createTrenchEventSchedule, TRENCH_SCENE_DURATION_SECONDS } = await sceneAudio
   const events = createTrenchEventSchedule(seededRandom(887))
   const repeated = createTrenchEventSchedule(seededRandom(887))
   const explosions = events.filter((event) => event.kind === 'explosion')
+  const volleys = events.filter((event) => event.kind === 'volley')
 
   assert.deepEqual(events, repeated)
   assert.equal(TRENCH_SCENE_DURATION_SECONDS, 40)
   assert.equal(events.length, 10)
   assert.equal(explosions.length, 5)
+  assert.equal(volleys.length, 2)
+  assert.ok(volleys.every((event) => event.shotCount >= 4 && event.shotCount <= 6))
+  assert.ok(volleys.every((event) => event.cadenceSeconds >= 0.17 && event.cadenceSeconds <= 0.29))
+  assert.equal(events.some((event) => event.kind === 'gunshot'), false)
   assert.deepEqual(events.map((event) => event.startSeconds), [...events.map((event) => event.startSeconds)].sort((a, b) => a - b))
   assert.ok(events[0].startSeconds < 3)
   assert.ok(events.at(-1).startSeconds < TRENCH_SCENE_DURATION_SECONDS - 3.5)
@@ -71,20 +82,24 @@ test('trench battle schedules reshuffle five varied explosions every 40-second l
   assert.notDeepEqual(events, createTrenchEventSchedule(seededRandom(889)))
 })
 
-test('shell whistle samples are a bounded, deterministic falling tone', async () => {
+test('shell pass-by has a noisy, swelling falling tone and deterministic stereo-ready samples', async () => {
   const { createShellWhistleSamples } = await sceneAudio
   const whistle = createShellWhistleSamples(8_000, seededRandom(541))
   const repeated = createShellWhistleSamples(8_000, seededRandom(541))
   const different = createShellWhistleSamples(8_000, seededRandom(542))
   const peak = peakOf(whistle.samples)
+  const passStart = Math.floor(whistle.samples.length * 0.48)
+  const passEnd = Math.floor(whistle.samples.length * 0.66)
+  const approachEnd = Math.floor(whistle.samples.length * 0.12)
 
-  assert.equal(whistle.durationSeconds, 1.05)
-  assert.equal(whistle.samples.length, 8_400)
+  assert.equal(whistle.durationSeconds, 2.15)
+  assert.equal(whistle.samples.length, 17_200)
   assert.deepEqual(whistle.samples, repeated.samples)
   assert.notDeepEqual(whistle.samples, different.samples)
   assert.equal(whistle.samples[0], 0)
   assert.ok(Math.abs(whistle.samples.at(-1)) < 0.001)
   assert.ok(peak > 0.04 && peak < 0.25)
+  assert.ok(rmsOf(whistle.samples, passStart, passEnd) > rmsOf(whistle.samples, 0, approachEnd) * 1.5)
 })
 
 test('trench event schedule rejects invalid random sources', async () => {

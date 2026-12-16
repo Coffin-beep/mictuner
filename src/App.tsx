@@ -20,6 +20,8 @@ import { cycleVoiceEffectMode } from './mini-mode.mjs'
 import { readSavedVoicePresets, type SavedVoicePreset } from './voice-presets'
 import Sidebar from './components/Sidebar'
 import TitleBar from './components/TitleBar'
+import CloseConfirmationDialog from './components/CloseConfirmationDialog'
+import type { CloseAction } from './window-close-types'
 import type { LinuxDiscordRouteState } from './components/DiscordSetupGuide'
 import ProfilesPage from './pages/ProfilesPage'
 import SettingsPage from './pages/SettingsPage'
@@ -40,7 +42,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.8.8',
+      currentVersion: window.mictuner?.version ?? '1.8.9',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -172,6 +174,8 @@ export default function App() {
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<AudioMeterSnapshot>(EMPTY_METER)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const [closePrompt, setClosePrompt] = useState<'confirm' | 'tray-error' | null>(null)
+  const [closeActionPending, setCloseActionPending] = useState(false)
   const [appStatus, setAppStatus] = useState<AppStatusSnapshot>(initialAppStatus)
   const [statusRefreshing, setStatusRefreshing] = useState(false)
   const toastId = useRef(0)
@@ -183,6 +187,23 @@ export default function App() {
     setToast({ id, message, kind })
     window.setTimeout(() => setToast((current) => current?.id === id ? null : current), 3800)
   }, [])
+
+  const respondToClose = useCallback(async (action: CloseAction) => {
+    if (closeActionPending) return
+    setCloseActionPending(true)
+    try {
+      const result = await window.mictuner?.resolveCloseAction(action)
+      if (result === 'tray-failed') {
+        setClosePrompt('tray-error')
+      } else {
+        setClosePrompt(null)
+      }
+    } catch {
+      setClosePrompt(action === 'tray' ? 'tray-error' : 'confirm')
+    } finally {
+      setCloseActionPending(false)
+    }
+  }, [closeActionPending])
 
   const commitSettings = useCallback((nextSettings: ProcessingSettings, actionKey?: string) => {
     const currentSettings = settingsRef.current
@@ -258,6 +279,15 @@ export default function App() {
       active = false
       unsubscribe()
     }
+  }, [])
+
+  useEffect(() => {
+    const bridge = window.mictuner
+    if (!bridge) return
+    return bridge.onCloseRequest(() => {
+      setCloseActionPending(false)
+      setClosePrompt('confirm')
+    })
   }, [])
 
   useEffect(() => {
@@ -879,6 +909,7 @@ export default function App() {
         <Sidebar view={view} onNavigate={setView} connected={connected} activeDeviceName={activeDeviceName} />
         <main className="workspace">{content}</main>
       </div>
+      {closePrompt && <CloseConfirmationDialog state={closePrompt} busy={closeActionPending} onChoose={respondToClose} />}
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status" key={toast.id}>
           <span className="toast-icon">{toast.kind === 'error' ? <CircleAlert size={16} /> : <Check size={16} />}</span>

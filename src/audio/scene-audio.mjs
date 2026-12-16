@@ -5,11 +5,11 @@ export const TRENCH_SCENE_DURATION_SECONDS = 40
 const trenchEventSlots = [
   { kind: 'gunfire', startSeconds: 1.6, jitterSeconds: 1.2 },
   { kind: 'explosion', startSeconds: 5.5, jitterSeconds: 1.4 },
-  { kind: 'gunshot', startSeconds: 9.5, jitterSeconds: 1.2 },
+  { kind: 'volley', startSeconds: 9.5, jitterSeconds: 1.2 },
   { kind: 'explosion', startSeconds: 13.2, jitterSeconds: 1.4 },
   { kind: 'gunfire', startSeconds: 17.1, jitterSeconds: 1.3 },
   { kind: 'explosion', startSeconds: 21.0, jitterSeconds: 1.3 },
-  { kind: 'gunshot', startSeconds: 25.0, jitterSeconds: 1.2 },
+  { kind: 'volley', startSeconds: 25.0, jitterSeconds: 1.2 },
   { kind: 'explosion', startSeconds: 29.0, jitterSeconds: 1.2 },
   { kind: 'gunfire', startSeconds: 32.4, jitterSeconds: 1.2 },
   { kind: 'explosion', startSeconds: 35.4, jitterSeconds: 1.1 },
@@ -37,14 +37,23 @@ export function createTrenchEventSchedule(random = Math.random) {
   }
 
   let explosionIndex = 0
-  return trenchEventSlots.map((slot) => ({
-    kind: slot.kind,
-    startSeconds: slot.startSeconds + (randomValue(random) - 0.5) * slot.jitterSeconds,
-    variant: slot.kind === 'explosion' ? explosionVariants[explosionIndex++] : 0,
-    gain: (slot.kind === 'explosion' ? 0.9 : 0.82) + randomValue(random) * (slot.kind === 'explosion' ? 0.2 : 0.32),
-    pan: (randomValue(random) * 2 - 1) * 0.78,
-    playbackRate: 0.91 + randomValue(random) * 0.18,
-  })).sort((left, right) => left.startSeconds - right.startSeconds)
+  return trenchEventSlots.map((slot) => {
+    const event = {
+      kind: slot.kind,
+      startSeconds: slot.startSeconds + (randomValue(random) - 0.5) * slot.jitterSeconds,
+      variant: slot.kind === 'explosion' ? explosionVariants[explosionIndex++] : 0,
+      gain: (slot.kind === 'explosion' ? 0.9 : 0.82) + randomValue(random) * (slot.kind === 'explosion' ? 0.2 : 0.32),
+      pan: (randomValue(random) * 2 - 1) * 0.78,
+      playbackRate: 0.91 + randomValue(random) * 0.18,
+    }
+    if (slot.kind !== 'volley') return event
+
+    return {
+      ...event,
+      shotCount: 4 + Math.floor(randomValue(random) * 3),
+      cadenceSeconds: 0.17 + randomValue(random) * 0.12,
+    }
+  }).sort((left, right) => left.startSeconds - right.startSeconds)
 }
 
 export function createShellWhistleSamples(sampleRate, random = Math.random) {
@@ -55,32 +64,52 @@ export function createShellWhistleSamples(sampleRate, random = Math.random) {
     throw new TypeError('A random number generator function is required.')
   }
 
-  const durationSeconds = 1.05
+  const durationSeconds = 2.15
   const frameCount = Math.round(sampleRate * durationSeconds)
   const samples = new Float32Array(frameCount)
-  const startFrequency = 1_650 + randomValue(random) * 400
-  const endFrequency = 310 + randomValue(random) * 110
+  const startFrequency = 1_780 + randomValue(random) * 480
+  const endFrequency = 300 + randomValue(random) * 190
   const frequencyRatio = endFrequency / startFrequency
+  const passPosition = 0.53 + randomValue(random) * 0.1
+  const flutterFrequency = 2.1 + randomValue(random) * 0.65
+  const flutterDepth = 0.035 + randomValue(random) * 0.025
+  const flutterPhase = randomValue(random) * Math.PI * 2
   const phaseStep = (2 * Math.PI) / sampleRate
   let phase = 0
-  let filteredNoise = 0
+  let overtonePhase = 0
+  let lowNoise = 0
+  let bodyNoise = 0
 
   for (let frame = 0; frame < frameCount; frame += 1) {
     const time = frame / sampleRate
     const progress = frame / Math.max(1, frameCount - 1)
-    const frequency = startFrequency * Math.exp(Math.log(frequencyRatio) * progress)
+    const baseFrequency = startFrequency * Math.exp(Math.log(frequencyRatio) * progress)
+    const flutter = 1 + flutterDepth * Math.sin(2 * Math.PI * flutterFrequency * time + flutterPhase)
+    const frequency = baseFrequency * flutter
     phase += phaseStep * frequency
+    overtonePhase += phaseStep * frequency * (1.42 + 0.025 * Math.sin(2 * Math.PI * 0.7 * time))
+
     const whiteNoise = randomValue(random) * 2 - 1
-    filteredNoise += 0.12 * (whiteNoise - filteredNoise)
-    const airyNoise = whiteNoise - filteredNoise
-    const attack = Math.min(1, time / 0.08)
-    const release = Math.min(1, (durationSeconds - time) / 0.16)
-    const envelope = attack * release * Math.exp(-1.1 * progress)
-    samples[frame] = envelope * (
-      0.12 * Math.sin(phase)
-      + 0.026 * Math.sin(phase * 2 + 0.2)
-      + 0.015 * airyNoise
+    lowNoise += 0.018 * (whiteNoise - lowNoise)
+    bodyNoise += 0.085 * (whiteNoise - bodyNoise)
+    const rushingAir = whiteNoise - bodyNoise
+    const turbulentBody = bodyNoise - lowNoise
+    const distanceFromPass = (progress - passPosition) / 0.22
+    const passEnvelope = Math.exp(-1.25 * distanceFromPass * distanceFromPass)
+    const attackProgress = Math.min(1, progress / 0.09)
+    const releaseProgress = Math.min(1, (1 - progress) / 0.14)
+    const attack = attackProgress * attackProgress * (3 - 2 * attackProgress)
+    const release = releaseProgress * releaseProgress * (3 - 2 * releaseProgress)
+    const envelope = attack * release * (0.1 + passEnvelope * 0.9)
+    const tone = (
+      (0.11 + passEnvelope * 0.025) * Math.sin(phase)
+      + 0.022 * Math.sin(phase * 2 + 0.37)
+      + 0.016 * Math.sin(overtonePhase + 0.2)
     )
+    const airRush = rushingAir * (0.018 + passEnvelope * 0.058)
+    const lowRush = turbulentBody * (0.032 + passEnvelope * 0.074)
+
+    samples[frame] = envelope * (tone + airRush + lowRush)
   }
 
   return { samples, durationSeconds }

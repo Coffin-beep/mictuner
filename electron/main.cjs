@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, Menu, Tray, shell, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, session, Menu, Tray, shell, screen } = require('electron')
 const { autoUpdater } = require('electron-updater')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
@@ -8,7 +8,7 @@ const { setupLinuxDiscordAudio: createLinuxDiscordAudio, unloadLinuxDiscordAudio
 const { formatUpdaterError } = require('./updater-errors.cjs')
 const { configureUpdaterFeed } = require('./updater-config.cjs')
 const { EMPTY_MINI_OVERLAY_STATE, isMiniOverlayCommand, normalizeMiniOverlayState } = require('./mini-mode.cjs')
-const { createMainWindowCloseHandler } = require('./window-close.cjs')
+const { CLOSE_ACTION_RESULT, createMainWindowCloseController } = require('./window-close.cjs')
 
 let mainWindow
 let miniWindow
@@ -27,24 +27,16 @@ const BLACKHOLE_WEBSITE_URL = 'https://existential.audio/blackhole/'
 const RELEASES_API_URL = 'https://api.github.com/repos/Coffin-beep/mictuner/releases?per_page=1'
 const REPOSITORY_CACHE_MS = 5 * 60 * 1000
 
-const handleMainWindowClose = createMainWindowCloseHandler({
+const mainWindowCloseController = createMainWindowCloseController({
   app,
-  dialog,
   hideToTray,
   isQuitting: () => isQuitting,
   setQuitting: (value) => { isQuitting = value },
-  onTrayFailure: (window) => {
-    if (!window || window.isDestroyed()) return
-    void dialog.showMessageBox(window, {
-      type: 'error',
-      title: 'Не удалось свернуть MicTune',
-      message: 'Не удалось создать значок MicTune в системном трее.',
-      detail: 'Окно останется открытым. Попробуйте снова или закройте приложение полностью.',
-      buttons: ['Понятно'],
-      defaultId: 0,
-    }).catch((error) => console.error('Не удалось показать ошибку сворачивания MicTune:', error?.message ?? String(error)))
+  requestChoice: (window) => {
+    if (!window || window.isDestroyed()) throw new Error('Главное окно MicTune уже закрыто.')
+    window.webContents.send('mictuner:close:request')
   },
-  onError: (error) => console.error('Не удалось показать варианты закрытия MicTune:', error?.message ?? String(error)),
+  onError: (error) => console.error('Не удалось открыть варианты закрытия MicTune:', error?.message ?? String(error)),
 })
 
 let updateStatus = {
@@ -351,7 +343,7 @@ function createWindow() {
     currentMainWindow.setSkipTaskbar(false)
     currentMainWindow.show()
   })
-  currentMainWindow.on('close', (event) => handleMainWindowClose(currentMainWindow, event))
+  currentMainWindow.on('close', (event) => mainWindowCloseController.handleClose(currentMainWindow, event))
   currentMainWindow.on('closed', () => {
     if (mainWindow === currentMainWindow) mainWindow = null
   })
@@ -469,6 +461,11 @@ app.whenReady().then(() => {
 
   ipcMain.handle('mictuner:status:get', () => getAppStatus())
   ipcMain.handle('mictuner:status:refresh', () => refreshAppStatus(true))
+  ipcMain.handle('mictuner:close:respond', (event, action) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window || window !== mainWindow || window.isDestroyed()) return CLOSE_ACTION_RESULT.IGNORED
+    return mainWindowCloseController.resolve(window, action)
+  })
   ipcMain.handle('mictuner:releases:open', () => shell.openExternal(RELEASES_PAGE_URL))
   ipcMain.handle('mictuner:update:install', () => {
     if (!app.isPackaged || updateStatus.phase !== 'downloaded') {
