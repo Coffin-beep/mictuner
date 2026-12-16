@@ -47,6 +47,7 @@ interface StudioPageProps {
   selectedDeviceId: string
   selectedOutputDeviceId: string
   selectedMonitorDeviceId: string
+  monitorSharesOutputRoute: boolean
   onSelectDevice: (id: string) => void
   onSelectOutputDevice: (id: string) => void
   onSelectMonitorDevice: (id: string) => void
@@ -55,6 +56,8 @@ interface StudioPageProps {
   connecting: boolean
   activeDeviceName: string
   onConnectionToggle: () => void
+  outputEnabled: boolean
+  onOutputEnabledChange: (enabled: boolean) => void
   monitoring: boolean
   monitorVolume: number
   onMonitorVolumeChange: (volume: number) => void
@@ -89,6 +92,7 @@ export default function StudioPage({
   selectedDeviceId,
   selectedOutputDeviceId,
   selectedMonitorDeviceId,
+  monitorSharesOutputRoute,
   onSelectDevice,
   onSelectOutputDevice,
   onSelectMonitorDevice,
@@ -97,6 +101,8 @@ export default function StudioPage({
   connecting,
   activeDeviceName,
   onConnectionToggle,
+  outputEnabled,
+  onOutputEnabledChange,
   monitoring,
   monitorVolume,
   onMonitorVolumeChange,
@@ -149,7 +155,6 @@ export default function StudioPage({
         }
       }),
   ]
-  const monitorSharesOutputRoute = selectedMonitorDeviceId === selectedOutputDeviceId
   const eqValues = useMemo(() => [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir], [settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir])
   const eqPath = useMemo(() => {
     const values = [0, settings.eqLow, settings.eqBody, settings.eqPresence, settings.eqAir, 0]
@@ -253,7 +258,7 @@ export default function StudioPage({
           <div className={`studio-output-routing ${isVbCableRouteSelected ? 'is-route-selected' : ''}`}>
             <div className="studio-output-routing-heading">
               <span className="studio-output-routing-icon"><Volume2 size={14} /></span>
-              <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'} · {monitoring ? 'вывод включён' : 'вывод выключен'}</small></div>
+              <div><strong>Выходной маршрут</strong><small>{selectedOutputLabel || 'Системный выход'} · {outputEnabled ? 'вывод включён' : 'вывод выключен'}</small></div>
             </div>
             <Dropdown
               className="studio-output-select"
@@ -276,6 +281,21 @@ export default function StudioPage({
                 )}
               </div>
             )}
+            <div className="monitor-control studio-route-control">
+              <div className="monitor-copy">
+                <span className="monitor-icon"><Volume2 size={15} /></span>
+                <div>
+                  <strong>Вывод звука</strong>
+                  <span>{outputEnabled ? 'Сигнал отправляется на выбранный маршрут' : 'Вывод на выбранное устройство выключен'}</span>
+                </div>
+              </div>
+              <Toggle
+                checked={outputEnabled}
+                onChange={onOutputEnabledChange}
+                label="Включить вывод звука"
+                disabled={!connected || connecting}
+              />
+            </div>
           </div>
           <RangeControl
             label="Усиление входа"
@@ -290,19 +310,19 @@ export default function StudioPage({
             <div className="monitor-copy">
               <span className="monitor-icon"><Headphones size={15} /></span>
               <div>
-                <strong>Вывод и прослушивание</strong>
+                <strong>Прослушивание</strong>
                 <span>{monitoring
                   ? monitorSharesOutputRoute
-                    ? 'Сигнал идёт по выбранному маршруту'
-                    : processingBypassed ? 'Без эффектов · маршрут и наушники' : 'Обработанный сигнал · маршрут и наушники'
-                  : 'Выключено · сигнал не отправляется'}</span>
+                    ? 'Наушники используют общий выходной маршрут'
+                    : processingBypassed ? 'В наушниках · без эффектов' : 'Обработанный сигнал в наушниках'
+                  : 'Выключено · звук не воспроизводится в наушниках'}</span>
               </div>
             </div>
             <Toggle
               checked={monitoring}
               onChange={onMonitoringChange}
-              label="Включить вывод и мониторинг"
-              disabled={!connected}
+              label="Включить прослушивание в наушниках"
+              disabled={!connected || connecting}
             />
           </div>
           <div className="monitor-volume-control">
@@ -315,7 +335,7 @@ export default function StudioPage({
               format={(value) => `${value}%`}
               onChange={onMonitorVolumeChange}
             />
-            <small>Меняет громкость наушников отдельно; если они совпадают с выходом приложения, уровень общего устройства тоже изменится.</small>
+            <small>Меняет громкость локального прослушивания. Если выбран тот же выход, уровень общего устройства тоже изменится.</small>
           </div>
           <div className="monitor-device-control">
             <label htmlFor="studio-monitor-device">Наушники / выход мониторинга</label>
@@ -329,7 +349,7 @@ export default function StudioPage({
             />
             <small>Этот выбор не меняет выходной маршрут для целевого приложения.</small>
           </div>
-          {monitorSharesOutputRoute && <div className="monitor-routing-note">Маршрут и наушники совпадают — второй аудиосигнал не создаётся. Для отдельного управления выберите другое устройство.</div>}
+          {monitorSharesOutputRoute && <div className="monitor-routing-note">Выходной маршрут и наушники совпадают: используется один аудиопоток без дублирования. Для независимого управления выберите разные устройства.</div>}
           {monitoring && <div className="monitor-warning"><span />Для предотвращения обратной связи используйте наушники, а не динамики.</div>}
         </section>
       </div>

@@ -5,6 +5,7 @@ export type HotkeyAction =
   | 'navigate-settings'
   | 'toggle-microphone'
   | 'toggle-monitoring'
+  | 'toggle-output'
   | 'toggle-bypass'
   | 'toggle-recording'
   | 'undo-settings'

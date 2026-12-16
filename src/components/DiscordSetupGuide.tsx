@@ -5,6 +5,7 @@ import {
   Check,
   CircleHelp,
   ExternalLink,
+  Headphones,
   MessagesSquare,
   Mic2,
   Radio,
@@ -20,6 +21,7 @@ import {
   isVbCablePlaybackEndpoint,
 } from '../audio/device-routing.mjs'
 import Dropdown, { type DropdownOption } from './Dropdown'
+import { Toggle } from './Controls'
 
 export interface LinuxDiscordRouteState {
   phase: 'idle' | 'creating' | 'ready' | 'error'
@@ -34,8 +36,11 @@ interface DiscordSetupGuideProps {
   selectedInputDeviceId: string
   selectedOutputDeviceId: string
   selectedMonitorDeviceId: string
+  monitorSharesOutputRoute: boolean
   connected: boolean
   connecting: boolean
+  outputEnabled: boolean
+  onOutputEnabledChange: (enabled: boolean) => void
   monitoring: boolean
   activeDeviceName: string
   linuxRoute: LinuxDiscordRouteState
@@ -61,8 +66,11 @@ export default function DiscordSetupGuide({
   selectedInputDeviceId,
   selectedOutputDeviceId,
   selectedMonitorDeviceId,
+  monitorSharesOutputRoute,
   connected,
   connecting,
+  outputEnabled,
+  onOutputEnabledChange,
   monitoring,
   activeDeviceName,
   linuxRoute,
@@ -124,7 +132,6 @@ export default function DiscordSetupGuide({
         }
       }),
   ]
-  const monitorSharesOutputRoute = selectedMonitorDeviceId === selectedOutputDeviceId
 
   const badge = isWindows
     ? windowsVbCableRouteIsSelected
@@ -240,7 +247,7 @@ export default function DiscordSetupGuide({
               <span>
                 <strong>{windowsVbCableRouteIsSelected ? 'VB-CABLE готов' : 'Выберите CABLE Input'}</strong>
                 <small>{windowsVbCableRouteIsSelected
-                  ? `MicTune отправляет обработанный сигнал в ${windowsVbCableEndpoints.outputForMicTune?.label}. В Discord, OBS или другой программе выберите ${windowsVbCableEndpoints.inputForTargetApp?.label} как микрофон.`
+                  ? `Выход MicTune настроен на ${windowsVbCableEndpoints.outputForMicTune?.label}. Включите «Вывод звука», чтобы отправлять сигнал; в Discord, OBS или другой программе выберите ${windowsVbCableEndpoints.inputForTargetApp?.label} как микрофон.`
                   : `Выберите ${windowsVbCableEndpoints.outputForMicTune?.label} как выход MicTune, затем укажите ${windowsVbCableEndpoints.inputForTargetApp?.label} в целевом приложении.`}</small>
               </span>
               {!windowsVbCableRouteIsSelected && <button type="button" className="discord-route-select-link" onClick={() => onSelectOutputDevice(windowsVbCableEndpoints.outputForMicTune!.deviceId)}>Направить звук</button>}
@@ -294,28 +301,45 @@ export default function DiscordSetupGuide({
               onChange={onSelectMonitorDevice}
               options={monitorOptions}
             />
-            <button
-              type="button"
-              className={`button ${monitoring ? 'button-secondary' : 'button-primary'} discord-guide-action`}
-              onClick={() => onMonitoringChange(!monitoring)}
-              disabled={!connected}
-              aria-pressed={monitoring}
-            >
-              {monitoring ? <Check size={15} /> : <Volume2 size={15} />}
-              {monitoring ? 'Вывод и прослушивание включены' : 'Включить вывод и прослушивание'}
-            </button>
-            <small>{monitoring
-              ? monitorSharesOutputRoute
-                ? 'Обработанный сигнал идёт по выбранному маршруту; совпадающий монитор не дублируется.'
-                : 'Один обработанный сигнал одновременно идёт по маршруту для приложения и в выбранные наушники.'
-              : 'Вывод выключен. Включите его, чтобы отправить общий обработанный сигнал в приложение и наушники.'}
-            </small>
+            <div className="discord-audio-controls">
+              <div className="discord-audio-toggle">
+                <div className="discord-audio-toggle-copy">
+                  <strong><Volume2 size={14} />Вывод звука</strong>
+                  <small>{outputEnabled ? 'Сигнал отправляется по выбранному маршруту' : 'Отправка сигнала на выход выключена'}</small>
+                </div>
+                <Toggle
+                  checked={outputEnabled}
+                  onChange={onOutputEnabledChange}
+                  label="Включить вывод звука"
+                  disabled={!connected || connecting}
+                />
+              </div>
+              <div className="discord-audio-toggle">
+                <div className="discord-audio-toggle-copy">
+                  <strong><Headphones size={14} />Прослушивание</strong>
+                  <small>{monitoring
+                    ? monitorSharesOutputRoute
+                      ? 'Используется общий выходной маршрут'
+                      : 'Звук воспроизводится на выбранных наушниках'
+                    : 'Прослушивание в наушниках выключено'}</small>
+                </div>
+                <Toggle
+                  checked={monitoring}
+                  onChange={onMonitoringChange}
+                  label="Включить прослушивание в наушниках"
+                  disabled={!connected || connecting}
+                />
+              </div>
+            </div>
+            <small>{monitorSharesOutputRoute
+              ? 'Устройства совпадают, поэтому используется один физический аудиопоток. Для полной независимости выберите разные устройства.'
+              : 'Переключатели независимы: один управляет выводом в приложение, другой — локальным прослушиванием.'}</small>
           </div>
           {isWindows && windowsVbCableRouteIsSelected ? (
             <ol className="discord-simple-steps">
               <li>Проверьте, что выход MicTune — <strong>{windowsVbCableEndpoints.outputForMicTune?.label}</strong>.</li>
               <li>В Discord, OBS или другой программе выберите <strong>{discordInputLabel}</strong> как микрофон/вход.</li>
-              <li>Включите «Вывод и прослушивание», чтобы направить обработанный голос в VB-CABLE и наушники.</li>
+              <li>Включите «Вывод звука», чтобы отправить голос в VB-CABLE. Для локальной проверки отдельно включите «Прослушивание».</li>
             </ol>
           ) : isWindows && windowsHasVbCable ? (
             <ol className="discord-simple-steps">
@@ -354,7 +378,7 @@ export default function DiscordSetupGuide({
               <ol className="discord-simple-steps">
                 <li>Установите BlackHole 2ch и перезапустите MicTune. Разрешите доступ к микрофону, если macOS спросит.</li>
                 <li>Подключите физический микрофон и выберите <strong>BlackHole 2ch</strong> в поле «Выход MicTune» выше.</li>
-                <li>Выберите BlackHole 2ch как вход Discord, а наушники — как выход Discord. В MicTune укажите наушники в поле мониторинга и включите «Вывод и прослушивание».</li>
+                <li>Выберите BlackHole 2ch как вход Discord, а наушники — как выход Discord. В MicTune выберите BlackHole как выходной маршрут; «Вывод звука» и «Прослушивание» включаются раздельно.</li>
               </ol>
               <button type="button" className="button button-secondary discord-guide-action" onClick={onOpenBlackHoleWebsite}>
                 <ExternalLink size={14} /> Открыть сайт BlackHole

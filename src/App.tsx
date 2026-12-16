@@ -42,7 +42,7 @@ function initialAppStatus(): AppStatusSnapshot {
   return {
     update: {
       phase: hasDesktopBridge ? 'idle' : 'not-installed',
-      currentVersion: window.mictuner?.version ?? '1.8.9',
+      currentVersion: window.mictuner?.version ?? '1.8.10',
       latestVersion: null,
       progress: null,
       checkedAt: null,
@@ -163,6 +163,7 @@ export default function App() {
   const [activeDeviceName, setActiveDeviceName] = useState('')
   const [connected, setConnected] = useState(false)
   const [connecting, setConnecting] = useState(false)
+  const [outputEnabled, setOutputEnabled] = useState(false)
   const [monitoring, setMonitoring] = useState(false)
   const [monitorVolume, setMonitorVolume] = useState(readMonitorVolume)
   const [muted, setMuted] = useState(false)
@@ -181,6 +182,9 @@ export default function App() {
   const toastId = useRef(0)
   const recordingStartedAt = useRef(0)
   const allProfiles = useMemo(() => [...BUILT_IN_PROFILES, ...profiles], [profiles])
+  const monitorSharesOutputRoute = connected
+    ? engine.monitorSharesOutputRoute
+    : selectedMonitorDeviceId === selectedOutputDeviceId
 
   const showToast = useCallback((message: string, kind: ToastState['kind'] = 'info') => {
     const id = ++toastId.current
@@ -571,6 +575,7 @@ export default function App() {
         setSelectedMonitorDeviceId('')
         try { localStorage.setItem('mictuner.monitor-device', '') } catch { /* Keep the default monitor available for this session. */ }
       }
+      engine.setOutputEnabled(outputEnabled)
       if (monitoring) {
         try {
           await engine.setMonitoring(true)
@@ -590,13 +595,14 @@ export default function App() {
       showToast(connectionNotice, outputRoutingError || monitorRoutingError || monitorPlaybackError ? 'error' : 'success')
     } catch (error) {
       setConnected(false)
+      setOutputEnabled(false)
       setMonitoring(false)
       setActiveDeviceName('')
       showToast(audioErrorMessage(error), 'error')
     } finally {
       setConnecting(false)
     }
-  }, [captureSettings, connecting, engine, monitoring, refreshDevices, selectedMonitorDeviceId, selectedOutputDeviceId, settings, showToast, voiceSettings])
+  }, [captureSettings, connecting, engine, monitoring, outputEnabled, refreshDevices, selectedMonitorDeviceId, selectedOutputDeviceId, settings, showToast, voiceSettings])
 
   const toggleConnection = useCallback(async () => {
     if (connecting) return
@@ -613,6 +619,7 @@ export default function App() {
       }
       await engine.disconnect()
       setConnected(false)
+      setOutputEnabled(false)
       setMonitoring(false)
       setActiveDeviceName('')
       showToast('Микрофон отключён', 'info')
@@ -640,14 +647,14 @@ export default function App() {
       const label = outputDevices.find((device) => device.deviceId === deviceId)?.label ?? 'Системный выход'
       showToast(
         wasConnected
-          ? monitoring ? `Выходной сигнал направлен: ${label}` : `Маршрут выбран: ${label}. Включите «Вывод и прослушивание», чтобы отправить сигнал.`
+          ? outputEnabled ? `Звуковой сигнал отправляется: ${label}` : `Маршрут выбран: ${label}. Включите «Вывод звука», чтобы отправить сигнал.`
           : `Выход «${label}» будет применён после подключения микрофона`,
-        wasConnected && monitoring ? 'success' : 'info',
+        wasConnected && outputEnabled ? 'success' : 'info',
       )
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Не удалось выбрать выходное устройство', 'error')
     }
-  }, [engine, monitoring, outputDevices, showToast])
+  }, [engine, outputEnabled, outputDevices, showToast])
 
   const selectMonitorDevice = useCallback(async (deviceId: string) => {
     const wasConnected = engine.isConnected
@@ -658,7 +665,7 @@ export default function App() {
       const label = outputDevices.find((device) => device.deviceId === deviceId)?.label ?? 'Системный выход'
       showToast(
         wasConnected
-          ? monitoring ? `Выход прослушивания выбран: ${label}` : `Наушники выбраны: ${label}. Включите «Вывод и прослушивание», чтобы услышать сигнал.`
+          ? monitoring ? `Прослушивание настроено: ${label}` : `Наушники выбраны: ${label}. Включите «Прослушивание», чтобы услышать сигнал.`
           : `Наушники «${label}» будут выбраны после подключения микрофона`,
         wasConnected && monitoring ? 'success' : 'info',
       )
@@ -703,7 +710,7 @@ export default function App() {
       setSelectedOutputDeviceId(routeOutput.deviceId)
       try { localStorage.setItem('mictuner.output-device', routeOutput.deviceId) } catch { /* Keep the route for this session. */ }
       setLinuxDiscordRoute({ phase: 'ready', sinkName: routeOutput.label, error: null })
-      showToast(`${routeOutput.label} готов. Включите «Вывод и прослушивание», затем выберите его monitor-вход в Discord.`, 'success')
+      showToast(`${routeOutput.label} готов. Включите «Вывод звука», затем выберите monitor-вход маршрута в Discord.`, 'success')
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Не удалось настроить звук Linux.'
       setLinuxDiscordRoute({ phase: 'error', sinkName: null, error: message })
@@ -711,9 +718,14 @@ export default function App() {
     }
   }, [engine, showToast])
 
+  const setOutputEnabledState = useCallback((enabled: boolean) => {
+    engine.setOutputEnabled(enabled)
+    setOutputEnabled(enabled)
+  }, [engine])
+
   const setMonitoringState = useCallback((enabled: boolean) => {
+    setMonitoring(enabled)
     void engine.setMonitoring(enabled)
-      .then(() => setMonitoring(enabled))
       .catch((error: unknown) => {
         setMonitoring(false)
         showToast(error instanceof Error ? error.message : 'Не удалось включить прослушивание', 'error')
@@ -793,6 +805,10 @@ export default function App() {
         case 'navigate-profiles': setView('profiles'); break
         case 'navigate-settings': setView('settings'); break
         case 'toggle-microphone': void toggleConnection(); break
+        case 'toggle-output':
+          if (!connected) showToast('Сначала подключите микрофон', 'info')
+          else setOutputEnabledState(!outputEnabled)
+          break
         case 'toggle-monitoring':
           if (!connected) showToast('Сначала подключите микрофон', 'info')
           else setMonitoringState(!monitoring)
@@ -806,7 +822,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [connected, hotkeys, monitoring, processingBypassed, redo, setMonitoringState, setProcessingBypassState, showToast, toggleConnection, toggleRecording, undo])
+  }, [connected, hotkeys, monitoring, outputEnabled, processingBypassed, redo, setMonitoringState, setOutputEnabledState, setProcessingBypassState, showToast, toggleConnection, toggleRecording, undo])
 
   const content = view === 'studio' ? (
     <StudioPage
@@ -826,6 +842,7 @@ export default function App() {
       selectedDeviceId={selectedDeviceId}
       selectedOutputDeviceId={selectedOutputDeviceId}
       selectedMonitorDeviceId={selectedMonitorDeviceId}
+      monitorSharesOutputRoute={monitorSharesOutputRoute}
       onSelectDevice={selectDevice}
       onSelectOutputDevice={(id) => void selectOutputDevice(id)}
       onSelectMonitorDevice={(id) => void selectMonitorDevice(id)}
@@ -834,6 +851,8 @@ export default function App() {
       connecting={connecting}
       activeDeviceName={activeDeviceName}
       onConnectionToggle={() => void toggleConnection()}
+      outputEnabled={outputEnabled}
+      onOutputEnabledChange={setOutputEnabledState}
       monitoring={monitoring}
       monitorVolume={monitorVolume}
       onMonitorVolumeChange={setMonitorVolume}
@@ -857,7 +876,10 @@ export default function App() {
       onApplyPreset={applyVoicePreset}
       onDeletePreset={deleteVoicePreset}
       connected={connected}
+      outputEnabled={outputEnabled}
+      onOutputEnabledChange={setOutputEnabledState}
       monitoring={monitoring}
+      monitorSharesOutputRoute={monitorSharesOutputRoute}
       onMonitoringChange={setMonitoringState}
       snapshot={snapshot}
       processingBypassed={processingBypassed}
@@ -872,10 +894,13 @@ export default function App() {
       selectedDeviceId={selectedDeviceId}
       selectedOutputDeviceId={selectedOutputDeviceId}
       selectedMonitorDeviceId={selectedMonitorDeviceId}
+      monitorSharesOutputRoute={monitorSharesOutputRoute}
       captureSettings={captureSettings}
       onCaptureSettingChange={updateCaptureSetting}
       connected={connected}
       connecting={connecting}
+      outputEnabled={outputEnabled}
+      onOutputEnabledChange={setOutputEnabledState}
       monitoring={monitoring}
       monitorVolume={monitorVolume}
       onMonitorVolumeChange={setMonitorVolume}

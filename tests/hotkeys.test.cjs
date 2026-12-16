@@ -14,6 +14,13 @@ test('default hotkeys cover every action without collisions', () => {
   assert.equal(new Set(assigned.map((binding) => `${binding.code}:${binding.ctrlOrMeta}:${binding.alt}:${binding.shift}`)).size, assigned.length)
 })
 
+test('output routing and headphone monitoring have separate hotkey actions', () => {
+  const defaults = hotkeys.normalizeHotkeyMap(null)
+  assert.notDeepEqual(defaults['toggle-output'], defaults['toggle-monitoring'])
+  assert.equal(hotkeys.HOTKEY_ACTIONS.find(({ id }) => id === 'toggle-output')?.label, 'Вывод звука')
+  assert.equal(hotkeys.HOTKEY_ACTIONS.find(({ id }) => id === 'toggle-monitoring')?.label, 'Прослушивание')
+})
+
 test('stored hotkeys are bounded to known actions and preserve explicitly cleared bindings', () => {
   const normalized = hotkeys.normalizeHotkeyMap({
     'navigate-studio': { code: 'KeyQ', ctrlOrMeta: true, alt: false, shift: true },

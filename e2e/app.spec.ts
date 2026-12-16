@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test'
 
+test('output routing and headphone monitoring have independent switches', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Подключить микрофон' }).click()
+  await expect(page.getByRole('button', { name: 'Отключить' })).toBeVisible({ timeout: 15_000 })
+
+  const outputSwitch = page.getByRole('switch', { name: 'Включить вывод звука' })
+  const monitoringSwitch = page.getByRole('switch', { name: 'Включить прослушивание в наушниках' })
+  await expect(outputSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(monitoringSwitch).toHaveAttribute('aria-checked', 'false')
+
+  await outputSwitch.click()
+  await expect(outputSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(monitoringSwitch).toHaveAttribute('aria-checked', 'false')
+
+  await monitoringSwitch.click()
+  await expect(monitoringSwitch).toHaveAttribute('aria-checked', 'true')
+  await expect(outputSwitch).toHaveAttribute('aria-checked', 'true')
+
+  await outputSwitch.click()
+  await expect(outputSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(monitoringSwitch).toHaveAttribute('aria-checked', 'true')
+})
+
 test('a live microphone can switch from the clean path to a lazy voice effect', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Настройка микрофона' })).toBeVisible()

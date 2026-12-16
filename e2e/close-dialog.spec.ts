@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
     const appStatus: AppStatusSnapshot = {
       update: {
         phase: 'not-installed',
-        currentVersion: '1.8.9',
+        currentVersion: '1.8.10',
         latestVersion: null,
         progress: null,
         checkedAt: null,
@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
     scope.__requestClose = () => closeListeners.forEach((listener) => listener())
     scope.mictuner = {
       platform: 'win32',
-      version: '1.8.9',
+      version: '1.8.10',
       windowAction: (action) => { if (action === 'close') scope.__requestClose?.() },
       resolveCloseAction: async (action) => {
         scope.__closeResponses?.push(action)

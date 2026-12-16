@@ -11,7 +11,7 @@ import {
   type VoiceSettings,
 } from './types'
 import { VoiceEffectRack } from './effects/voice-effect-rack'
-import { getMonitoringGains, hasSeparateMonitorOutput, normalizeMonitorVolume } from './monitor-routing.mjs'
+import { getAudioRoutingGains, hasSeparateMonitorOutput, normalizeMonitorVolume } from './monitor-routing.mjs'
 
 const dbToGain = (db: number) => Math.pow(10, db / 20)
 const toDb = (amplitude: number) => (amplitude > 0.000001 ? 20 * Math.log10(amplitude) : Number.NEGATIVE_INFINITY)
@@ -57,6 +57,7 @@ export class AudioEngine {
   private outputDeviceId = ''
   private monitorDeviceId = ''
   private defaultOutputDeviceId = ''
+  private outputEnabled = false
   private monitoringEnabled = false
   private monitorVolume = 100
   private recordDestination: MediaStreamAudioDestinationNode | null = null
@@ -79,6 +80,10 @@ export class AudioEngine {
 
   get isRecording() {
     return this.recorder?.state === 'recording'
+  }
+
+  get monitorSharesOutputRoute() {
+    return !this.hasSeparateMonitorSink()
   }
 
   get isMuted() {
@@ -113,7 +118,7 @@ export class AudioEngine {
     this.defaultOutputDeviceId = defaultGroupId
       ? devices.find((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default' && device.groupId === defaultGroupId)?.deviceId ?? ''
       : ''
-    this.syncMonitorPlayback()
+    this.syncAudioRouting()
     return devices
       .filter((device) => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default')
       .map((device, index) => ({
@@ -130,7 +135,7 @@ export class AudioEngine {
     }
     await contextWithSink.setSinkId(deviceId)
     this.outputDeviceId = deviceId
-    this.syncMonitorPlayback()
+    this.syncAudioRouting()
   }
 
   async setMonitorDevice(deviceId: string) {
@@ -144,25 +149,35 @@ export class AudioEngine {
       }
     }
     this.monitorDeviceId = deviceId
-    this.syncMonitorPlayback()
+    this.syncAudioRouting()
+  }
+
+  private hasSeparateMonitorSink() {
+    const outputDeviceId = this.outputDeviceId || this.defaultOutputDeviceId
+    const monitorDeviceId = this.monitorDeviceId || this.defaultOutputDeviceId
+    return hasSeparateMonitorOutput(outputDeviceId, monitorDeviceId)
   }
 
   private shouldPlayMonitorSeparately() {
-    const outputDeviceId = this.outputDeviceId || this.defaultOutputDeviceId
-    const monitorDeviceId = this.monitorDeviceId || this.defaultOutputDeviceId
-    return this.monitoringEnabled && hasSeparateMonitorOutput(outputDeviceId, monitorDeviceId)
+    return this.monitoringEnabled && this.hasSeparateMonitorSink()
+  }
+
+  setOutputEnabled(enabled: boolean) {
+    this.outputEnabled = enabled
+    this.syncAudioRouting()
   }
 
   setMonitorVolume(value: number) {
     this.monitorVolume = normalizeMonitorVolume(value)
-    this.syncMonitorPlayback()
+    this.syncAudioRouting()
   }
 
-  private syncMonitorPlayback() {
+  private syncAudioRouting() {
     if (!this.context || !this.outputRouteGain || !this.monitorGain || !this.monitorAudioElement) return
     const now = this.context.currentTime
-    const shouldPlay = this.shouldPlayMonitorSeparately()
-    const gains = getMonitoringGains(this.monitoringEnabled, shouldPlay, this.monitorVolume)
+    const hasSeparateOutput = this.hasSeparateMonitorSink()
+    const shouldPlay = this.monitoringEnabled && hasSeparateOutput
+    const gains = getAudioRoutingGains(this.outputEnabled, this.monitoringEnabled, hasSeparateOutput, this.monitorVolume)
     this.outputRouteGain.gain.setTargetAtTime(gains.outputRouteGain, now, 0.025)
     this.monitorGain.gain.setTargetAtTime(gains.monitorGain, now, 0.025)
     if (!shouldPlay) {
@@ -310,6 +325,7 @@ export class AudioEngine {
       this.recordDestination = recordDestination
       this.outputDeviceId = ''
       this.monitorDeviceId = ''
+      this.outputEnabled = false
       this.monitoringEnabled = false
       this.controls = { ...settings }
       this.captureControls = { ...captureSettings }
@@ -373,29 +389,19 @@ export class AudioEngine {
     this.muteGain.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.012)
   }
 
-  // The monitoring control is the explicit master switch for both output paths.
   async setMonitoring(enabled: boolean) {
     this.monitoringEnabled = enabled
     if (!this.outputRouteGain || !this.monitorGain || !this.context || !this.monitorAudioElement) return
 
-    const now = this.context.currentTime
     const shouldPlay = this.shouldPlayMonitorSeparately()
-    const gains = getMonitoringGains(enabled, shouldPlay, this.monitorVolume)
-    this.outputRouteGain.gain.setTargetAtTime(gains.outputRouteGain, now, 0.025)
-    this.monitorGain.gain.setTargetAtTime(gains.monitorGain, now, 0.025)
-    if (!shouldPlay) {
-      this.monitorAudioElement.pause()
-      return
-    }
+    this.syncAudioRouting()
+    if (!shouldPlay) return
 
     try {
       await this.monitorAudioElement.play()
     } catch {
       this.monitoringEnabled = false
-      const now = this.context.currentTime
-      this.outputRouteGain.gain.setTargetAtTime(0, now, 0.025)
-      this.monitorGain.gain.setTargetAtTime(0, now, 0.025)
-      this.monitorAudioElement.pause()
+      this.syncAudioRouting()
       throw new Error('Не удалось включить прослушивание. Проверьте выбранный выход и разрешение на воспроизведение звука.')
     }
   }
@@ -462,6 +468,7 @@ export class AudioEngine {
     this.recordDestination = null
     this.outputDeviceId = ''
     this.monitorDeviceId = ''
+    this.outputEnabled = false
     this.monitoringEnabled = false
 
     this.stream?.getTracks().forEach((track) => track.stop())
