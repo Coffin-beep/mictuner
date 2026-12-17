@@ -115,6 +115,10 @@ const voiceModes: VoiceModeInfo[] = [
     settings: { mode: 'echo', mix: 72, echoDelayMs: 280, echoFeedback: 28 },
   },
   {
+    id: 'room', title: 'Комната', description: 'Мягкий стереоревербератор добавляет голосу объём без отдельных повторов', detail: 'ROOM REVERB', icon: Waves,
+    settings: { mode: 'room', mix: 78, roomSize: 56 },
+  },
+  {
     id: 'barrel', title: 'Бочка', description: 'Полый тембр с несколькими металлическими резонансами и коротким эхом', detail: 'BARREL VOICE', icon: Waves,
     settings: { mode: 'barrel', mix: 88, toneHz: 2_500, robotDrive: 55 },
   },
@@ -533,6 +537,12 @@ export default function VoicePage({
               <RangeControl label="Повторы" value={settings.echoFeedback} min={0} max={72} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('echoFeedback', value)} />
             </>
           )}
+          {settings.mode === 'room' && (
+            <div className="voice-room-setting">
+              <RangeControl label="Размер комнаты" value={settings.roomSize} min={0} max={100} step={1} format={(value) => `${value}%`} onChange={(value) => onSettingChange('roomSize', value)} />
+              <p>Увеличивайте размер для более длинного, широкого хвоста реверберации.</p>
+            </div>
+          )}
           {settings.mode === 'natural' && <div className="voice-neutral-hint"><AudioLines size={15} />Выберите один из эффектов выше, чтобы открыть его параметры.</div>}
         </div>
       </section>
@@ -543,7 +553,9 @@ export default function VoicePage({
           ? 'При включённом «Выводе звука» голос, эффект рации и звуки сцены «Окоп» отправляются по выбранному маршруту. «Прослушивание» отдельно включает воспроизведение в наушниках.'
           : settings.mode === 'tank' && settings.sceneLevel > 0
             ? 'При включённом «Выводе звука» голос и гул двигателя отправляются по выбранному маршруту. «Прослушивание» отдельно включает воспроизведение в наушниках.'
-            : 'Голос обрабатывается локально. Включите «Вывод звука» для выбранного маршрута и отдельно «Прослушивание» для наушников.'}
+            : settings.mode === 'room'
+              ? '«Комната» добавляет короткие стереоотражения с затухающим хвостом, а не повторяет фразу как эффект «Эхо». Размер помещения меняет длину и плотность реверберации.'
+              : 'Голос обрабатывается локально. Включите «Вывод звука» для выбранного маршрута и отдельно «Прослушивание» для наушников.'}
         {' '}{window.mictuner?.platform === 'win32' && 'Для Windows выберите CABLE Input (VB-Audio Virtual Cable) как выход MicTune, а CABLE Output — как микрофон целевого приложения.'}
       </div>
 

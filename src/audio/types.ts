@@ -41,6 +41,7 @@ export const VOICE_EFFECT_MODES = [
   'telephone',
   'megaphone',
   'echo',
+  'room',
   'barrel',
   'tank',
   'trench',
@@ -60,6 +61,7 @@ export interface VoiceSettings {
   echoDelayMs: number
   echoFeedback: number
   cryingIntensity: number
+  roomSize: number
   sceneLevel: number
 }
 
@@ -120,6 +122,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   echoDelayMs: 280,
   echoFeedback: 28,
   cryingIntensity: 64,
+  roomSize: 56,
   sceneLevel: 34,
 }
 

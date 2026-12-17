@@ -29,6 +29,7 @@ export const MINI_EFFECT_LABELS: Readonly<Record<VoiceEffectMode, string>> = {
   telephone: 'Телефон',
   megaphone: 'Мегафон',
   echo: 'Эхо',
+  room: 'Комната',
   barrel: 'Бочка',
   tank: 'Танк',
   trench: 'Окоп',

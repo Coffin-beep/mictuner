@@ -1068,7 +1068,8 @@ h1 { color: var(--text); font-size: 27px; line-height: 34px; font-weight: 500; }
 .voice-mode-tag.is-active { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.32); background: var(--accent-surface); }
 .voice-controls-grid { min-height: 61px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 18px; }
 .voice-formant-setting { min-width: 0; display: grid; align-content: center; }
-.voice-formant-setting > p { margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 13px; }
+.voice-formant-setting > p, .voice-room-setting > p { margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 13px; }
+.voice-room-setting { min-width: 0; display: grid; align-content: center; }
 .voice-controls-grid .range-control-head { margin-bottom: 7px; }
 .voice-neutral-hint { min-height: 48px; grid-column: span 2; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: var(--control-bg); font-size: 9px; line-height: 14px; }
 .voice-neutral-hint svg { flex: 0 0 auto; color: var(--accent); }
