@@ -1,5 +1,5 @@
 import type { VoiceEffectMode, VoiceSettings } from '../types'
-import { createEchoEffect, createMegaphoneEffect, createRadioEffect, createRobotEffect, createTelephoneEffect } from './basic-effects'
+import { createEchoEffect, createMegaphoneEffect, createRadioEffect, createRobotEffect, createRoomEffect, createTelephoneEffect } from './basic-effects'
 import { createBarrelEffect, createTankEffect, createTrenchEffect } from './scene-effects'
 import {
   createAlienEffect,
@@ -31,6 +31,7 @@ const effectFactories: Partial<Record<VoiceEffectMode, VoiceEffectFactory>> = {
   telephone: createTelephoneEffect,
   megaphone: createMegaphoneEffect,
   echo: createEchoEffect,
+  room: createRoomEffect,
   barrel: createBarrelEffect,
   tank: createTankEffect,
   trench: createTrenchEffect,

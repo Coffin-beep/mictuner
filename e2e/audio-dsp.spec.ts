@@ -14,6 +14,7 @@ const effectModes = [
   'telephone',
   'megaphone',
   'echo',
+  'room',
   'barrel',
   'tank',
   'trench',

@@ -41,11 +41,16 @@ test('a live microphone can switch from the clean path to a lazy voice effect', 
   await cleanEffect.click()
   await expect(cleanEffect).toHaveAttribute('aria-pressed', 'true')
 
-  for (const name of ['Мультяшка', 'Утка', 'Гоблин']) {
-    const funnyEffect = voiceModes.locator('button.voice-card-select').filter({ hasText: name })
-    await funnyEffect.click()
-    await expect(funnyEffect).toHaveAttribute('aria-pressed', 'true')
+  for (const name of ['Мультяшка', 'Утка', 'Гоблин', 'Комната']) {
+    const effect = voiceModes.locator('button.voice-card-select').filter({ hasText: name })
+    await effect.click()
+    await expect(effect).toHaveAttribute('aria-pressed', 'true')
   }
+  const roomSize = page.locator('.voice-room-setting input[type="range"]')
+  await expect(roomSize).toHaveValue('56')
+  await roomSize.focus()
+  await roomSize.press('ArrowRight')
+  await expect(roomSize).toHaveValue('57')
 
   await page.getByRole('button', { name: 'Студия' }).click()
   await page.getByRole('button', { name: 'Отключить' }).click()
